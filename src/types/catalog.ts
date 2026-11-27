@@ -148,6 +148,16 @@ export interface PackageBranchAvailability {
   available_until?: string | null;
 }
 
+export interface PackagePerksConfig {
+  include_assessments?: boolean;
+  assessment_credits?: number;
+  guest_passes_per_month?: number;
+  pt_enabled?: boolean;
+  pt_credits_per_session?: number;
+  advance_booking_days_override?: number | null;
+  cross_branch_mode?: 'CATALOG_BRANCHES' | 'ALL_BRANCHES' | 'HOME_ONLY';
+}
+
 export interface PackageVersion {
   id: string;
   package: string;
@@ -172,6 +182,7 @@ export interface PackageVersion {
   status: PackageVersionStatus;
   prices?: PackagePrice[];
   credits?: number | string | null;
+  perks_config?: PackagePerksConfig | null;
   entitlement_definitions?: PackageEntitlementDefinition[];
   created_at: string;
   updated_at: string;
@@ -212,6 +223,7 @@ export interface Package {
     show_on_web?: boolean;
     show_on_app?: boolean;
     status?: PackageVersionStatus;
+    perks_config?: PackagePerksConfig | null;
     prices: Array<{
       id?: string;
       branch_id?: string | null;
