@@ -45,7 +45,15 @@ import {
 } from 'lucide-react';
 import { catalogApi } from '@/api/endpoints/catalogApi';
 import { crmApi } from '@/api/endpoints/crmApi';
-import type { Package, PackageVersion, Program, TermsDocument, ProgramCategory, DeliveryMode } from '@/types/catalog';
+import type {
+  Package,
+  PackageVersion,
+  PackagePerksConfig,
+  Program,
+  TermsDocument,
+  ProgramCategory,
+  DeliveryMode,
+} from '@/types/catalog';
 import { useAuth, useApp } from '@/contexts';
 import { toast } from 'sonner';
 import { PageHeader, PageBody, KpiTile } from '@/components/enterprise/Page';
@@ -113,6 +121,237 @@ function getErrorMessage(error: any): string {
   }
 
   return 'Unable to process this request. Please try again.';
+}
+
+interface PerksFormState {
+  cross_branch_mode: 'CATALOG_BRANCHES' | 'ALL_BRANCHES' | 'HOME_ONLY';
+  advance_booking_days_override: string;
+  include_assessments: boolean;
+  assessment_credits: string;
+  guest_passes_per_month: string;
+  pt_enabled: boolean;
+  pt_credits_per_session: string;
+}
+
+function emptyPerksFormState(): PerksFormState {
+  return {
+    cross_branch_mode: 'CATALOG_BRANCHES',
+    advance_booking_days_override: '',
+    include_assessments: false,
+    assessment_credits: '0',
+    guest_passes_per_month: '0',
+    pt_enabled: false,
+    pt_credits_per_session: '1',
+  };
+}
+
+function perksFormFromVersion(ver?: { perks_config?: PackagePerksConfig | null } | null): PerksFormState {
+  const cfg = ver?.perks_config;
+  if (!cfg || typeof cfg !== 'object') {
+    return emptyPerksFormState();
+  }
+  return {
+    cross_branch_mode:
+      cfg.cross_branch_mode === 'ALL_BRANCHES' || cfg.cross_branch_mode === 'HOME_ONLY'
+        ? cfg.cross_branch_mode
+        : 'CATALOG_BRANCHES',
+    advance_booking_days_override:
+      cfg.advance_booking_days_override != null ? String(cfg.advance_booking_days_override) : '',
+    include_assessments: Boolean(cfg.include_assessments),
+    assessment_credits:
+      cfg.assessment_credits != null ? String(cfg.assessment_credits) : '0',
+    guest_passes_per_month:
+      cfg.guest_passes_per_month != null ? String(cfg.guest_passes_per_month) : '0',
+    pt_enabled: Boolean(cfg.pt_enabled),
+    pt_credits_per_session:
+      cfg.pt_credits_per_session != null ? String(cfg.pt_credits_per_session) : '1',
+  };
+}
+
+function serializePerksForm(state: PerksFormState): PackagePerksConfig {
+  const advTrim = state.advance_booking_days_override.trim();
+  const advNum = advTrim !== '' && !Number.isNaN(Number(advTrim)) ? Math.max(0, Math.round(Number(advTrim))) : null;
+  const assessCredits = Math.max(0, Number(state.assessment_credits || 0) || 0);
+  const guestCount = Math.max(0, Math.round(Number(state.guest_passes_per_month || 0) || 0));
+  const ptCredits = Math.max(0.5, Number(state.pt_credits_per_session || 1) || 1);
+
+  return {
+    cross_branch_mode: state.cross_branch_mode,
+    advance_booking_days_override: advNum,
+    include_assessments: state.include_assessments,
+    assessment_credits: state.include_assessments ? assessCredits : 0,
+    guest_passes_per_month: guestCount,
+    pt_enabled: state.pt_enabled,
+    pt_credits_per_session: ptCredits,
+  };
+}
+
+function getVersionPerkChips(perks?: PackagePerksConfig | null): Array<{ label: string; value: string }> {
+  if (!perks || typeof perks !== 'object') return [];
+  const chips: Array<{ label: string; value: string }> = [];
+  if (perks.cross_branch_mode === 'ALL_BRANCHES') {
+    chips.push({ label: 'Branch Access', value: 'All Studio Branches' });
+  } else if (perks.cross_branch_mode === 'HOME_ONLY') {
+    chips.push({ label: 'Branch Access', value: 'Home Branch Only' });
+  } else if (perks.cross_branch_mode === 'CATALOG_BRANCHES') {
+    chips.push({ label: 'Branch Access', value: 'Configured Package Branches' });
+  }
+  if (perks.guest_passes_per_month != null && Number(perks.guest_passes_per_month) > 0) {
+    chips.push({ label: 'Guest Passes', value: `${Number(perks.guest_passes_per_month)} / month` });
+  }
+  if (perks.include_assessments) {
+    const quota = Number(perks.assessment_credits ?? 0);
+    chips.push({
+      label: 'Body Assessments',
+      value: quota > 0 ? `${quota} included` : 'Unlimited included',
+    });
+  }
+  if (perks.pt_enabled) {
+    const ptCost = Number(perks.pt_credits_per_session ?? 1) || 1;
+    chips.push({ label: 'PT via Credits', value: `${ptCost} credit${ptCost === 1 ? '' : 's'} / session` });
+  }
+  if (perks.advance_booking_days_override != null && Number(perks.advance_booking_days_override) > 0) {
+    chips.push({ label: 'Early Booking Window', value: `${Number(perks.advance_booking_days_override)} days` });
+  }
+  return chips;
+}
+
+function PerksConfigSection({
+  value,
+  onChange,
+  idPrefix,
+}: {
+  value: PerksFormState;
+  onChange: (next: PerksFormState) => void;
+  idPrefix: string;
+}) {
+  return (
+    <div className="pt-3 border-t border-border space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-xs font-semibold text-foreground uppercase tracking-wider">
+          Configurable Perks &amp; Access Rules
+        </span>
+        <span className="text-[11px] text-muted-foreground">
+          Applies dynamically without code changes (defaults keep non-Elite behavior untouched)
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="space-y-1">
+          <label htmlFor={`${idPrefix}_branch_mode`} className="block text-xs font-medium text-foreground">
+            Branch Access Scope
+          </label>
+          <select
+            id={`${idPrefix}_branch_mode`}
+            value={value.cross_branch_mode}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                cross_branch_mode: e.target.value as PerksFormState['cross_branch_mode'],
+              })
+            }
+            className="w-full h-9 px-2.5 rounded-md border border-input bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="CATALOG_BRANCHES">Follow Program/Package Branches (Default)</option>
+            <option value="ALL_BRANCHES">All Active Studio Branches</option>
+            <option value="HOME_ONLY">Home Branch Only</option>
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor={`${idPrefix}_adv_days`} className="block text-xs font-medium text-foreground">
+            Advance Booking Window (Days)
+          </label>
+          <Input
+            id={`${idPrefix}_adv_days`}
+            type="number"
+            min={0}
+            placeholder="Studio default"
+            value={value.advance_booking_days_override}
+            onChange={(e) => onChange({ ...value, advance_booking_days_override: e.target.value })}
+            className="text-sm h-9"
+          />
+          <span className="text-[10px] text-muted-foreground block">Leave blank for default studio window</span>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor={`${idPrefix}_guest_passes`} className="block text-xs font-medium text-foreground">
+            Guest Passes / Month
+          </label>
+          <Input
+            id={`${idPrefix}_guest_passes`}
+            type="number"
+            min={0}
+            placeholder="0"
+            value={value.guest_passes_per_month}
+            onChange={(e) => onChange({ ...value, guest_passes_per_month: e.target.value })}
+            className="text-sm h-9"
+          />
+          <span className="text-[10px] text-muted-foreground block">Complimentary guest spots per month</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="p-2.5 rounded-lg border border-border/70 bg-muted/20 space-y-2">
+          <label htmlFor={`${idPrefix}_inc_assess`} className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+            <input
+              id={`${idPrefix}_inc_assess`}
+              type="checkbox"
+              checked={value.include_assessments}
+              onChange={(e) => onChange({ ...value, include_assessments: e.target.checked })}
+              className="rounded border-input text-primary focus:ring-primary w-4 h-4 cursor-pointer"
+            />
+            Include Body / Health Assessments
+          </label>
+          {value.include_assessments && (
+            <div className="space-y-1 pl-6">
+              <label htmlFor={`${idPrefix}_assess_cred`} className="block text-[11px] text-muted-foreground">
+                Included assessments limit (0 = unlimited complimentary)
+              </label>
+              <Input
+                id={`${idPrefix}_assess_cred`}
+                type="number"
+                min={0}
+                step="0.5"
+                value={value.assessment_credits}
+                onChange={(e) => onChange({ ...value, assessment_credits: e.target.value })}
+                className="text-xs h-8 w-36"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="p-2.5 rounded-lg border border-border/70 bg-muted/20 space-y-2">
+          <label htmlFor={`${idPrefix}_pt_enabled`} className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+            <input
+              id={`${idPrefix}_pt_enabled`}
+              type="checkbox"
+              checked={value.pt_enabled}
+              onChange={(e) => onChange({ ...value, pt_enabled: e.target.checked })}
+              className="rounded border-input text-primary focus:ring-primary w-4 h-4 cursor-pointer"
+            />
+            Allow 1-on-1 Personal Training via Credits
+          </label>
+          {value.pt_enabled && (
+            <div className="space-y-1 pl-6">
+              <label htmlFor={`${idPrefix}_pt_cred`} className="block text-[11px] text-muted-foreground">
+                Credits deducted per PT session
+              </label>
+              <Input
+                id={`${idPrefix}_pt_cred`}
+                type="number"
+                min={0.5}
+                step="0.5"
+                value={value.pt_credits_per_session}
+                onChange={(e) => onChange({ ...value, pt_credits_per_session: e.target.value })}
+                className="text-xs h-8 w-36"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 const DELIVERY_MODES: Array<{ value: DeliveryMode; label: string; description: string }> = [
@@ -386,6 +625,7 @@ export const PackagesWorkspace: React.FC = () => {
   const [newPkgBranchIds, setNewPkgBranchIds] = useState<string[]>([]);
   const [newPkgHomeUnlimited, setNewPkgHomeUnlimited] = useState(false);
   const [newPkgCrossUnlimited, setNewPkgCrossUnlimited] = useState(false);
+  const [newPkgPerks, setNewPkgPerks] = useState<PerksFormState>(emptyPerksFormState);
 
   // Archive package modal state
   const [packageToArchive, setPackageToArchive] = useState<Package | null>(null);
@@ -411,6 +651,7 @@ export const PackagesWorkspace: React.FC = () => {
   const [newVerTaxIncluded, setNewVerTaxIncluded] = useState(true);
   const [newVerAllowPartialPayment, setNewVerAllowPartialPayment] = useState(false);
   const [newVerPublishNow, setNewVerPublishNow] = useState(false);
+  const [newVerPerks, setNewVerPerks] = useState<PerksFormState>(emptyPerksFormState);
 
   // Edit Draft Version state
   const [editingDraftVersion, setEditingDraftVersion] = useState<{ pkg: Package; ver: PackageVersion } | null>(null);
@@ -433,6 +674,7 @@ export const PackagesWorkspace: React.FC = () => {
   const [editVerTaxIncluded, setEditVerTaxIncluded] = useState(true);
   const [editVerAllowPartialPayment, setEditVerAllowPartialPayment] = useState(false);
   const [editVerPublishNow, setEditVerPublishNow] = useState(false);
+  const [editVerPerks, setEditVerPerks] = useState<PerksFormState>(emptyPerksFormState);
   const [editDraftFormError, setEditDraftFormError] = useState<string | null>(null);
 
   // Program Form state
@@ -622,6 +864,7 @@ export const PackagesWorkspace: React.FC = () => {
           passport_sessions: newPkgCrossUnlimited ? undefined : (newPkgPassportSessions ? Number(newPkgPassportSessions) : undefined),
           passport_cost: newPkgPassportCost ? Number(newPkgPassportCost) : undefined,
           credits: newPkgCredits ? Number(newPkgCredits) : undefined,
+          perks_config: serializePerksForm(newPkgPerks),
           publish_immediately: newPkgPublishNow,
           status: newPkgPublishNow ? 'ACTIVE' : 'DRAFT',
         });
@@ -647,6 +890,7 @@ export const PackagesWorkspace: React.FC = () => {
       setNewPkgPassportSessions('');
       setNewPkgPassportCost('');
       setNewPkgCredits('');
+      setNewPkgPerks(emptyPerksFormState());
       setPkgFormError(null);
       toast.success('Package created successfully.');
     },
@@ -758,6 +1002,19 @@ export const PackagesWorkspace: React.FC = () => {
       catalogApi.reusePackageVersion(verId),
     onSuccess: (data: any, vars) => {
       queryClient.invalidateQueries({ queryKey: ['packages'] });
+      queryClient.invalidateQueries({ queryKey: ['programs'] });
+      if (data?.id) {
+        setHistoryPackage((prev: any) => {
+          if (!prev) return prev;
+          const existingVersions = Array.isArray(prev.versions) ? prev.versions : [];
+          if (existingVersions.some((v: any) => v.id === data.id)) return prev;
+          return {
+            ...prev,
+            versions: [data, ...existingVersions],
+          };
+        });
+        setExpandedVersionId(data.id);
+      }
       toast.success(
         data?.detail ||
           `Version ${data?.version_number ?? 'new'} draft created from Version ${vars.fromVerNum}. Review it before publishing.`
@@ -1238,6 +1495,7 @@ export const PackagesWorkspace: React.FC = () => {
 
     const creds = (ver as any).credits != null ? (ver as any).credits : creditEnt?.allocated_units;
     setEditVerCredits(creds != null && Number(creds) > 0 ? String(Number(creds)) : '');
+    setEditVerPerks(perksFormFromVersion(ver));
 
     setEditVerAllowPartialPayment(
       Boolean((ver as any).allow_partial_payment || homeEnt?.configuration?.allow_partial_payment)
@@ -2642,6 +2900,7 @@ export const PackagesWorkspace: React.FC = () => {
                                                                   : ''
                                                               );
                                                               setNewVerCredits(effectiveCredits != null && !isNaN(effectiveCredits) ? String(effectiveCredits) : '');
+                                                              setNewVerPerks(perksFormFromVersion(activeVer));
                                                               setNewVerShowWeb(activeVer?.show_on_web ?? true);
                                                               setNewVerShowApp(activeVer?.show_on_app ?? true);
                                                               setNewVerPublishNow(false);
@@ -2980,10 +3239,12 @@ export const PackagesWorkspace: React.FC = () => {
                     const ents = ver.entitlement_definitions ?? [];
                     const homeEnt = ents.find(e => e.entitlement_type === 'HOME_BRANCH_SESSION');
                     const crossEnt = ents.find(e => e.entitlement_type === 'CROSS_BRANCH_SESSION');
+                    const creditEnt = ents.find(e => e.entitlement_type === 'CREDIT_WALLET');
                     const classEnt = ents.find(e => e.entitlement_type === 'CLASS_SESSION');
                     const ptEnt = ents.find(e => e.entitlement_type === 'PERSONAL_TRAINING_SESSION');
                     const openEnt = ents.find(e => e.entitlement_type === 'OPEN_ACCESS');
-                    const otherEnts = ents.filter(e => !['HOME_BRANCH_SESSION','CROSS_BRANCH_SESSION','CLASS_SESSION','PERSONAL_TRAINING_SESSION','OPEN_ACCESS'].includes(e.entitlement_type));
+                    const otherEnts = ents.filter(e => !['HOME_BRANCH_SESSION','CROSS_BRANCH_SESSION','CREDIT_WALLET','CLASS_SESSION','PERSONAL_TRAINING_SESSION','OPEN_ACCESS'].includes(e.entitlement_type));
+                    const perkChips = getVersionPerkChips(ver.perks_config);
 
                     const firstPrice = prices[0];
                     const durationLabel = `${ver.duration_value} ${ver.duration_unit?.toLowerCase()}(s)${ver.total_days ? ` (${ver.total_days}d)` : ''}`;
@@ -3054,6 +3315,7 @@ export const PackagesWorkspace: React.FC = () => {
                                             setNewVerPassportSessions(ce?.allocated_units ? String(Math.round(Number(ce.allocated_units))) : '');
                                             setNewVerPassportCost(ce?.extra_unit_price ? String(Math.round(Number(ce.extra_unit_price))) : '');
                                             setNewVerCredits(ver.credits != null ? String(ver.credits) : (cde?.allocated_units != null ? String(cde.allocated_units) : ''));
+                                            setNewVerPerks(perksFormFromVersion(ver));
                                             setNewVerShowWeb(ver.show_on_web ?? true);
                                             setNewVerShowApp(ver.show_on_app ?? true);
                                             setNewVerPublishNow(false);
@@ -3304,6 +3566,14 @@ export const PackagesWorkspace: React.FC = () => {
                               <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Entitlements &amp; Sessions</p>
                               {ents.length > 0 ? (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {creditEnt && (
+                                    <div className="bg-amber-500/5 border border-amber-500/25 rounded-lg p-2.5">
+                                      <p className="text-[10px] text-amber-700 dark:text-amber-300 font-medium mb-0.5">✨ Booking Credit Wallet</p>
+                                      <p className="font-semibold text-foreground">
+                                        {creditEnt.is_unlimited ? 'Unlimited Credits' : creditEnt.allocated_units != null ? `${Number(creditEnt.allocated_units)} Credits` : '—'}
+                                      </p>
+                                    </div>
+                                  )}
                                   {homeEnt && (
                                     <div className="bg-blue-500/5 border border-blue-500/20 rounded-lg p-2.5">
                                       <p className="text-[10px] text-muted-foreground mb-0.5">🏠 Home Branch Sessions</p>
@@ -3356,6 +3626,23 @@ export const PackagesWorkspace: React.FC = () => {
                                 </div>
                               ) : (
                                 <p className="text-muted-foreground italic">No entitlements defined for this version.</p>
+                              )}
+                            </div>
+
+                            {/* — Perks & Access Rules — */}
+                            <div>
+                              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide mb-2">Perks &amp; Access Rules</p>
+                              {perkChips.length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {perkChips.map((chip) => (
+                                    <div key={chip.label} className="bg-muted/30 border border-border/50 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                                      <span className="text-[10px] text-muted-foreground">{chip.label}</span>
+                                      <span className="font-semibold text-foreground text-right">{chip.value}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-muted-foreground italic">Standard defaults (no special perks configured).</p>
                               )}
                             </div>
 
@@ -4661,6 +4948,12 @@ export const PackagesWorkspace: React.FC = () => {
               </div>
             </div>
 
+            <PerksConfigSection
+              value={newPkgPerks}
+              onChange={setNewPkgPerks}
+              idPrefix="new_pkg_perks"
+            />
+
             {/* Section 5: Channels & Publishing */}
             <div className="pt-3 border-t border-border space-y-2">
               <div className="flex items-center gap-4 flex-wrap">
@@ -5153,6 +5446,12 @@ export const PackagesWorkspace: React.FC = () => {
                 </div>
               </div>
 
+              <PerksConfigSection
+                value={newVerPerks}
+                onChange={setNewVerPerks}
+                idPrefix="new_ver_perks"
+              />
+
               {/* Channels & Publish */}
               <div className="pt-2 border-t border-border space-y-2">
                 <div className="flex items-center gap-4 flex-wrap">
@@ -5232,6 +5531,7 @@ export const PackagesWorkspace: React.FC = () => {
                       passport_sessions: newVerCrossUnlimited ? undefined : (newVerPassportSessions ? Number(newVerPassportSessions) : undefined),
                       passport_cost: newVerPassportCost ? Number(newVerPassportCost) : undefined,
                       credits: newVerCredits ? Number(newVerCredits) : undefined,
+                      perks_config: serializePerksForm(newVerPerks),
                       publish_immediately: newVerPublishNow,
                       status: newVerPublishNow ? 'ACTIVE' : 'DRAFT',
                     },
@@ -5502,6 +5802,12 @@ export const PackagesWorkspace: React.FC = () => {
                 </div>
               </div>
 
+              <PerksConfigSection
+                value={editVerPerks}
+                onChange={setEditVerPerks}
+                idPrefix="edit_ver_perks"
+              />
+
               {/* Channels & Publishing */}
               <div className="pt-2 border-t border-border space-y-2">
                 <div className="flex items-center gap-4 flex-wrap">
@@ -5578,6 +5884,7 @@ export const PackagesWorkspace: React.FC = () => {
                       passport_sessions: editVerCrossUnlimited ? undefined : (editVerPassportSessions !== '' ? Number(editVerPassportSessions) : undefined),
                       passport_cost: editVerPassportCost !== '' ? Number(editVerPassportCost) : undefined,
                       credits: editVerCredits !== '' ? Number(editVerCredits) : undefined,
+                      perks_config: serializePerksForm(editVerPerks),
                       publish_immediately: editVerPublishNow,
                       status: editVerPublishNow ? 'ACTIVE' : 'DRAFT',
                     },

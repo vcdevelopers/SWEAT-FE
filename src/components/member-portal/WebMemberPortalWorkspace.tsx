@@ -3417,6 +3417,11 @@ function WebMemberPortalWorkspaceInner() {
   const [ptAppointments, setPtAppointments] = React.useState<MobilePTAppointment[]>([]);
   const [branches, setBranches] = React.useState<MobileBranch[]>([]);
   const [parqSurvey, setParqSurvey] = React.useState<PARQSurveyResponse | null>(null);
+  const [rewardsWallet, setRewardsWallet] = React.useState<{ points_balance: number; points_monetary_value: number; is_enabled?: boolean } | null>(null);
+  const [guestPassSummary, setGuestPassSummary] = React.useState<{ enabled: boolean; limit: number; used: number; remaining: number } | null>(null);
+  const [guestBookingMode, setGuestBookingMode] = React.useState<boolean>(false);
+  const [guestNameInput, setGuestNameInput] = React.useState<string>("");
+  const [guestPhoneInput, setGuestPhoneInput] = React.useState<string>("");
 
   // --------------------------------------------------------------------------
   // 6.3 Schedule Filters & Debounce Refs
@@ -3737,7 +3742,7 @@ function WebMemberPortalWorkspaceInner() {
           list = raw.packs.map((p: any, idx: number) => ({
             id: p.membership_id || `pack-${idx}`,
             package_name: cleanPackageDisplayName(undefined, p.package_name, p.program_name) || "Passbook",
-            package_type: p.is_unlimited ? "Unlimited Pass" : "Session Passbook",
+            package_type: p.is_unlimited ? "Unlimited Pass" : (p.is_credit_based ? "Credit Wallet" : "Session Passbook"),
             total_credits: Number(p.allocated_sessions) || 0,
             used_credits: Number(p.consumed_sessions) || 0,
             remaining_credits: p.remaining_sessions === "Unlimited" ? 9999 : (Number(p.remaining_sessions) || 0),
@@ -3745,9 +3750,18 @@ function WebMemberPortalWorkspaceInner() {
             valid_until: p.end_date || "",
             days_remaining: p.days_remaining ?? 0,
             status: p.status || "ACTIVE",
+            is_credit_based: Boolean(p.is_credit_based),
+            is_bookable: p.is_bookable ?? (p.status === "ACTIVE"),
+            is_unlimited: Boolean(p.is_unlimited),
+            perks: p.perks || {},
+            guest_passes: p.guest_passes || undefined,
           }));
         }
         setCredits(list);
+        if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+          setRewardsWallet(raw.rewards_wallet || raw.reward_points || null);
+          setGuestPassSummary(raw.guest_passes || null);
+        }
       }
 
       if (bookRes.status === "fulfilled" && bookRes.value?.data) {
@@ -4492,11 +4506,26 @@ function WebMemberPortalWorkspaceInner() {
   // --------------------------------------------------------------------------
   const handleConfirmBookClass = async () => {
     if (!bookingSlotToConfirm) return;
+    if (guestBookingMode && !guestNameInput.trim()) {
+      toast.error("Please enter your guest's name.");
+      return;
+    }
     setIsBookingSubmitting(true);
     try {
-      await mobileApi.bookClass(bookingSlotToConfirm.id);
-      toast.success("Workout slot successfully booked!");
+      if (guestBookingMode) {
+        const res = await mobileApi.bookGuest(bookingSlotToConfirm.id, {
+          guest_name: guestNameInput.trim(),
+          ...(guestPhoneInput.trim() ? { guest_phone: guestPhoneInput.trim() } : {}),
+        });
+        toast.success(res.data?.message || `Guest pass booked for ${guestNameInput.trim()}!`);
+      } else {
+        const res = await mobileApi.bookClass(bookingSlotToConfirm.id);
+        toast.success(res.data?.message || "Workout slot successfully booked!");
+      }
       setBookingSlotToConfirm(null);
+      setGuestBookingMode(false);
+      setGuestNameInput("");
+      setGuestPhoneInput("");
       void fetchAllData(false);
     } catch (err: any) {
       toast.error(err?.data?.detail || "Failed to book class.");
@@ -4509,8 +4538,8 @@ function WebMemberPortalWorkspaceInner() {
     if (!rescheduleBookingTarget || !rescheduleNewOccurrenceId) return;
     setIsReschedulingSubmitting(true);
     try {
-      await mobileApi.rescheduleBooking(rescheduleBookingTarget.id, rescheduleNewOccurrenceId);
-      toast.success("Workout slot successfully rescheduled!");
+      const res = await mobileApi.rescheduleBooking(rescheduleBookingTarget.id, rescheduleNewOccurrenceId);
+      toast.success(res.data?.detail || "Workout slot successfully rescheduled!");
       setRescheduleBookingTarget(null);
       setRescheduleNewOccurrenceId("");
       void fetchAllData(false);
@@ -4527,7 +4556,7 @@ function WebMemberPortalWorkspaceInner() {
     try {
       const res = await mobileApi.cancelBooking(cancelBookingTarget.id);
       if (res.data?.refunded) {
-        toast.success("Booking cancelled. 1 session credit refunded to your passbook.");
+        toast.success(res.data?.detail || "Booking cancelled. Credit refunded to your passbook.");
       } else {
         toast.warning(res.data?.detail || "Booking cancelled. Session credit forfeited per gym policy.");
       }
@@ -4689,6 +4718,9 @@ function WebMemberPortalWorkspaceInner() {
             experience_years: s.trainer?.experience_years,
           },
           is_included_in_plan: s.is_included_in_plan ?? true,
+          ineligible_reason: s.ineligible_reason ?? null,
+          required_credits: s.required_credits != null ? Number(s.required_credits) : 1,
+          is_credit_based: Boolean(s.is_credit_based),
           user_has_booking: !!s.user_booking || !!s.user_has_booking,
           user_booking_id: s.user_booking?.id || s.user_booking_id,
         }));
@@ -4750,15 +4782,31 @@ function WebMemberPortalWorkspaceInner() {
   // --------------------------------------------------------------------------
   // 6.14 Computed KPI Metrics, Passbook Ledger Memos & Attendance History
   // --------------------------------------------------------------------------
-  const totalCredits = (credits.length > 0 ? credits.reduce((acc, c) => acc + c.total_credits, 0) : null)
-    ?? membershipActions?.active_membership?.total_sessions 
-    ?? profile?.total_sessions 
-    ?? 0;
-  const remainingCredits = (credits.length > 0 ? credits.reduce((acc, c) => acc + c.remaining_credits, 0) : null)
-    ?? membershipActions?.active_membership?.remaining_sessions 
-    ?? profile?.remaining_sessions 
-    ?? 0;
-  const usedCredits = Math.max(0, totalCredits - remainingCredits);
+  const liveCredits = credits.filter((c) => c.status === "ACTIVE" && c.is_bookable !== false);
+  const creditPoolForTotals = liveCredits.length > 0 ? liveCredits : credits.filter((c) => c.status === "ACTIVE");
+  const totalCredits = Math.round(
+    ((creditPoolForTotals.length > 0 ? creditPoolForTotals.reduce((acc, c) => acc + c.total_credits, 0) : null)
+      ?? membershipActions?.active_membership?.total_sessions
+      ?? profile?.total_sessions
+      ?? 0) * 100
+  ) / 100;
+  const remainingCredits = Math.round(
+    ((creditPoolForTotals.length > 0 ? creditPoolForTotals.reduce((acc, c) => acc + c.remaining_credits, 0) : null)
+      ?? membershipActions?.active_membership?.remaining_sessions
+      ?? profile?.remaining_sessions
+      ?? 0) * 100
+  ) / 100;
+  const isCreditBasedMember =
+    liveCredits.some((c) => Boolean(c.is_credit_based)) ||
+    Boolean(membershipActions?.active_membership?.is_credit_based);
+  const unitSingular = isCreditBasedMember ? "Credit" : "Session";
+  const unitPlural = isCreditBasedMember ? "Credits" : "Sessions";
+  const activePerks =
+    liveCredits.find((c) => Boolean(c.is_credit_based))?.perks ||
+    liveCredits[0]?.perks ||
+    membershipActions?.active_membership?.perks ||
+    null;
+  const usedCredits = Math.round(Math.max(0, totalCredits - remainingCredits) * 100) / 100;
   const passUsagePercent = totalCredits > 0 ? Math.round((usedCredits / totalCredits) * 100) : 0;
   // Item 2: For multi-contract members, use the EARLIEST expiring pack so members
   // clearly see which pack needs attention. Single-contract: behaviour unchanged.
@@ -4933,7 +4981,7 @@ function WebMemberPortalWorkspaceInner() {
               >
                 <Zap className="h-4 w-4 text-amber-500 fill-amber-500 shrink-0" />
                 <span className="text-xs font-semibold text-foreground">
-                  {remainingCredits} Sessions
+                  {remainingCredits} {unitPlural}
                 </span>
               </div>
 
@@ -4945,15 +4993,26 @@ function WebMemberPortalWorkspaceInner() {
               >
                 <Zap className="h-4 w-4 text-amber-500 fill-amber-500 shrink-0" />
                 <span className="text-xs font-semibold text-foreground">
-                  {remainingCredits} Sessions Left
+                  {remainingCredits} {unitPlural} Left
                 </span>
                 <span className="text-[11px] text-muted-foreground">({validityUntil})</span>
-                {credits.length > 1 && (
+                {liveCredits.length > 1 && (
                   <Badge variant="secondary" className="text-[10px] py-0 px-1.5 font-mono ml-1 border-primary/20">
-                    {credits.length} Passes
+                    {liveCredits.length} Passes
                   </Badge>
                 )}
               </div>
+
+              {rewardsWallet?.is_enabled && Number(rewardsWallet.points_balance || 0) > 0 && (
+                <div
+                  onClick={() => setActiveTab("passbook")}
+                  className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 cursor-pointer text-xs font-semibold"
+                  title="Reward Coins available for membership purchases"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span>{Math.round(Number(rewardsWallet.points_balance))} Coins</span>
+                </div>
+              )}
 
               {/* Digital Member QR Pass Button (Tablet / Desktop: with text) */}
               <Button
@@ -5100,7 +5159,7 @@ function WebMemberPortalWorkspaceInner() {
                   <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
                 </div>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xl font-extrabold text-foreground">{remainingCredits} Sessions</span>
+                  <span className="text-xl font-extrabold text-foreground">{remainingCredits} {unitPlural}</span>
                   <span className="text-[11px] text-muted-foreground">Expires {validityUntil}</span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Tap to view passbook history, upgrade, or renew</p>
@@ -5280,7 +5339,7 @@ function WebMemberPortalWorkspaceInner() {
                     Welcome back, {profile?.first_name || user?.firstName || "Member"}!
                   </h1>
                   <p className="mt-1 text-sm text-muted-foreground max-w-xl">
-                    You have <span className="font-semibold text-foreground">{remainingCredits} workout sessions</span> available in your current package. Check today&apos;s schedule or view your upcoming booked workouts below.
+                    You have <span className="font-semibold text-foreground">{remainingCredits} workout {unitPlural.toLowerCase()}</span> available in your current package. Check today&apos;s schedule or view your upcoming booked workouts below.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -5437,9 +5496,20 @@ function WebMemberPortalWorkspaceInner() {
                       </div>
                     </div>
                     {nextWorkout && (
-                      <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-semibold text-xs">
-                        Confirmed Spot
-                      </Badge>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {nextWorkout.is_guest_pass ? (
+                          <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold text-xs">
+                            Guest Pass{nextWorkout.guest_name ? `: ${nextWorkout.guest_name}` : ""} · 0 Credits
+                          </Badge>
+                        ) : nextWorkout.is_credit_based ? (
+                          <Badge variant="outline" className="border-violet-500/40 bg-violet-500/10 text-violet-600 dark:text-violet-400 font-semibold text-xs">
+                            {nextWorkout.credits_used ?? 1} {(nextWorkout.credits_used ?? 1) === 1 ? "Credit" : "Credits"}
+                          </Badge>
+                        ) : null}
+                        <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-semibold text-xs">
+                          Confirmed Spot
+                        </Badge>
+                      </div>
                     )}
                   </div>
                 </CardHeader>
@@ -5969,7 +6039,12 @@ function WebMemberPortalWorkspaceInner() {
                             {occ.branch?.name || "Main Studio"}
                           </span>
                           <span className="text-[11px] font-medium text-foreground">
-                            {occ.is_included_in_plan ? "1 Pass Credit" : "Specialty Upgrade"}
+                            {(() => {
+                              const slotCost = Number(occ.required_credits ?? 1);
+                              if (!occ.is_included_in_plan) return "Upgrade Required";
+                              if (occ.is_credit_based) return `${slotCost} ${slotCost === 1 ? "Credit" : "Credits"}`;
+                              return "1 Pass Credit";
+                            })()}
                           </span>
                         </div>
 
@@ -6052,11 +6127,20 @@ function WebMemberPortalWorkspaceInner() {
                               Upgrade Pass to Book
                             </Button>
                           </div>
-                        ) : (
+                        ) : (() => {
+                          const slotCost = occ.is_credit_based ? Number(occ.required_credits ?? 1) : 1;
+                          const canAffordSlot = remainingCredits >= slotCost;
+                          const guestAvail = Boolean(guestPassSummary?.enabled && guestPassSummary.remaining > 0 && !isFull);
+                          return (
                           <Button
                             size="sm"
-                            disabled={(isFull && !canJoinWaitlist) || remainingCredits <= 0}
-                            onClick={() => setBookingSlotToConfirm(occ)}
+                            disabled={(isFull && !canJoinWaitlist) || (!canAffordSlot && !guestAvail)}
+                            onClick={() => {
+                              setGuestBookingMode(false);
+                              setGuestNameInput("");
+                              setGuestPhoneInput("");
+                              setBookingSlotToConfirm(occ);
+                            }}
                             className={`w-full font-semibold text-xs gap-1.5 ${
                               isFull && canJoinWaitlist
                                 ? "bg-amber-500 hover:bg-amber-600 text-white"
@@ -6064,13 +6148,14 @@ function WebMemberPortalWorkspaceInner() {
                             }`}
                           >
                             <CalendarCheck className="h-3.5 w-3.5" />
-                            {remainingCredits <= 0
-                              ? "No Credits Left"
+                            {!canAffordSlot && !guestAvail
+                              ? `Insufficient ${unitPlural}`
                               : isFull
                               ? (canJoinWaitlist ? "Join Waitlist" : "Class Full")
-                              : "Book with 1 Credit"}
+                              : `Book with ${slotCost} ${slotCost === 1 ? unitSingular : unitPlural}`}
                           </Button>
-                        )}
+                          );
+                        })()}
                       </CardContent>
                     </Card>
                   );
@@ -6239,10 +6324,21 @@ function WebMemberPortalWorkspaceInner() {
                   {upcomingBookings.map((b) => (
                     <Card key={b.id} className="border-border/70 bg-card shadow-xs">
                       <CardHeader className="pb-3">
-                        <div className="flex items-center justify-between">
-                          <Badge variant="outline" className="border-indigo-500/40 bg-indigo-500/10 text-indigo-500 text-[10px] font-bold uppercase">
-                            {b.category || "Class"}
-                          </Badge>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Badge variant="outline" className="border-indigo-500/40 bg-indigo-500/10 text-indigo-500 text-[10px] font-bold uppercase">
+                              {b.category || "Class"}
+                            </Badge>
+                            {b.is_guest_pass ? (
+                              <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-semibold">
+                                Guest Pass{b.guest_name ? `: ${b.guest_name}` : ""} · 0 Credits
+                              </Badge>
+                            ) : b.is_credit_based ? (
+                              <Badge variant="outline" className="border-violet-500/40 bg-violet-500/10 text-violet-600 dark:text-violet-400 text-[10px] font-semibold">
+                                {b.credits_used ?? 1} {(b.credits_used ?? 1) === 1 ? "Credit" : "Credits"}
+                              </Badge>
+                            ) : null}
+                          </div>
                           <Badge className="bg-emerald-500 text-white font-semibold text-[10px]">
                             CONFIRMED
                           </Badge>
@@ -6350,7 +6446,12 @@ function WebMemberPortalWorkspaceInner() {
                                 {safeFormatDate(item.start_time, "MMM dd, yyyy · hh:mm a")}
                               </td>
                               <td className="py-3 px-4 font-bold text-foreground">
-                                {item.class_name}
+                                <div>{item.class_name}</div>
+                                {item.is_guest_pass && (
+                                  <span className="inline-flex items-center mt-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                    Guest Pass{item.guest_name ? ` · ${item.guest_name}` : ""}
+                                  </span>
+                                )}
                               </td>
                               <td className="py-3 px-4 text-muted-foreground">
                                 {item.branch?.name || "Studio"}
@@ -6682,15 +6783,15 @@ function WebMemberPortalWorkspaceInner() {
                   </div>
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">
-                  {/* Session Visual Bars */}
+                  {/* Session / Credit Visual Bars */}
                   <div>
                     <div className="flex justify-between text-xs font-semibold mb-2">
-                      <span>Session Consumption</span>
-                      <span className="text-violet-500 font-bold">{usedCredits} of {totalCredits} Sessions Used</span>
+                      <span>{isCreditBasedMember ? "Credit Consumption" : "Session Consumption"}</span>
+                      <span className="text-violet-500 font-bold">{usedCredits} of {totalCredits} {unitPlural} Used</span>
                     </div>
                     <Progress value={passUsagePercent} className="h-3 rounded-full bg-violet-500/20 [&>div]:bg-violet-500" />
                     <div className="flex justify-between text-[11px] text-muted-foreground mt-1.5">
-                      <span>0 Sessions</span>
+                      <span>0 {unitPlural}</span>
                       <span className="font-semibold text-foreground">{remainingCredits} Remaining</span>
                       <span>{totalCredits} Total</span>
                     </div>
@@ -6701,7 +6802,7 @@ function WebMemberPortalWorkspaceInner() {
                     <div>
                       <span className="text-xs text-muted-foreground">Total Entitlement</span>
                       <div className="text-2xl font-extrabold text-foreground mt-0.5">{totalCredits}</div>
-                      <span className="text-[10px] text-muted-foreground">Sessions</span>
+                      <span className="text-[10px] text-muted-foreground">{unitPlural}</span>
                     </div>
                     <div>
                       <span className="text-xs text-muted-foreground">Consumed</span>
@@ -6714,6 +6815,63 @@ function WebMemberPortalWorkspaceInner() {
                       <span className="text-[10px] text-muted-foreground">Bookable</span>
                     </div>
                   </div>
+
+                  {(activePerks || (guestPassSummary && guestPassSummary.enabled) || (rewardsWallet && rewardsWallet.is_enabled)) && (
+                    <div className="p-3.5 rounded-xl border border-border/60 bg-muted/20 space-y-2 text-xs">
+                      <div className="font-semibold text-foreground flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-primary" />
+                        Included Perks &amp; Rewards
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                        {activePerks?.cross_branch_mode && (
+                          <div className="flex justify-between bg-background/70 px-2.5 py-1.5 rounded-lg border border-border/40">
+                            <span>Branch Access:</span>
+                            <span className="font-medium text-foreground">
+                              {activePerks.cross_branch_mode === "ALL_BRANCHES"
+                                ? "All Studios"
+                                : activePerks.cross_branch_mode === "HOME_ONLY"
+                                ? "Home Branch"
+                                : "Configured Branches"}
+                            </span>
+                          </div>
+                        )}
+                        {guestPassSummary?.enabled && (
+                          <div className="flex justify-between bg-background/70 px-2.5 py-1.5 rounded-lg border border-border/40">
+                            <span>Monthly Guest Passes:</span>
+                            <span className="font-medium text-foreground">
+                              {guestPassSummary.remaining} / {guestPassSummary.limit} Left
+                            </span>
+                          </div>
+                        )}
+                        {activePerks?.include_assessments && (
+                          <div className="flex justify-between bg-background/70 px-2.5 py-1.5 rounded-lg border border-border/40">
+                            <span>Health Assessments:</span>
+                            <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                              {Number(activePerks.assessment_credits || 0) > 0
+                                ? `${activePerks.assessment_credits} Credit(s)`
+                                : "Included"}
+                            </span>
+                          </div>
+                        )}
+                        {activePerks?.pt_enabled && (
+                          <div className="flex justify-between bg-background/70 px-2.5 py-1.5 rounded-lg border border-border/40">
+                            <span>Personal Training:</span>
+                            <span className="font-medium text-foreground">
+                              {activePerks.pt_credits_per_session || 1} Credit(s) / session
+                            </span>
+                          </div>
+                        )}
+                        {rewardsWallet?.is_enabled && (
+                          <div className="flex justify-between bg-background/70 px-2.5 py-1.5 rounded-lg border border-border/40">
+                            <span>Reward Coins:</span>
+                            <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                              {Math.round(Number(rewardsWallet.points_balance || 0))} Coins (₹{Math.round(Number(rewardsWallet.points_monetary_value || 0))})
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Terms and Access */}
                   <div className="space-y-2 border-t border-border/40 pt-4 text-xs">
@@ -6816,7 +6974,7 @@ function WebMemberPortalWorkspaceInner() {
                       {remainingCredits > 0 && (
                         <Badge variant="outline" className="border-violet-500/40 bg-violet-500/5 text-violet-600 dark:text-violet-400 text-[11px] font-semibold px-2.5 py-1">
                           <Zap className="h-3 w-3 fill-violet-500 mr-1" />
-                          {remainingCredits} Sessions in Active Package
+                          {remainingCredits} {unitPlural} in Active Package
                         </Badge>
                       )}
                       <Button
@@ -7976,7 +8134,7 @@ function WebMemberPortalWorkspaceInner() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-muted-foreground">Session Balance:</span>
                       <span className="font-bold text-emerald-500">
-                        {remainingCredits} Sessions Left
+                        {remainingCredits} {unitPlural} Left
                       </span>
                     </div>
 
@@ -8174,7 +8332,7 @@ function WebMemberPortalWorkspaceInner() {
                 </div>
               </div>
 
-              {bookingSlotToConfirm.is_included_in_plan === false ? (
+              {bookingSlotToConfirm.is_included_in_plan === false && !guestBookingMode ? (
                 <div className="p-3.5 rounded-xl border border-destructive/30 bg-destructive/10 space-y-1.5 text-xs">
                   <div className="flex items-center gap-1.5 text-destructive font-bold">
                     <AlertCircle className="h-4 w-4 shrink-0" />
@@ -8184,22 +8342,65 @@ function WebMemberPortalWorkspaceInner() {
                     {bookingSlotToConfirm.ineligible_reason || "This class is not included in your active pass. Please upgrade your package to book."}
                   </p>
                 </div>
-              ) : (
-                <div className="p-3.5 rounded-xl bg-card border border-border/70 space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-muted-foreground">
-                    <span>Current Available Balance:</span>
-                    <span className="font-semibold text-foreground">{remainingCredits} {remainingCredits === 1 ? 'Session' : 'Sessions'}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-muted-foreground">
-                    <span>Reservation Cost:</span>
-                    <span className="font-semibold text-rose-500">-1 Session</span>
-                  </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-border/50">
-                    <span className="font-medium text-foreground">Passbook Balance After Booking:</span>
-                    <span className="font-bold text-emerald-500">{Math.max(0, remainingCredits - 1)} {remainingCredits - 1 === 1 ? 'Session' : 'Sessions'}</span>
-                  </div>
+              ) : (() => {
+                const slotCost = bookingSlotToConfirm.is_credit_based ? Number(bookingSlotToConfirm.required_credits ?? 1) : 1;
+                const slotUnit = bookingSlotToConfirm.is_credit_based ? (slotCost === 1 ? "Credit" : "Credits") : "Session";
+                const afterBalance = Math.max(0, Math.round((remainingCredits - slotCost) * 100) / 100);
+                return (
+                <div className="space-y-3">
+                  {guestPassSummary?.enabled && guestPassSummary.remaining > 0 && !bookingSlotToConfirm.is_full && (
+                    <div className="p-3 rounded-xl border border-primary/30 bg-primary/5 space-y-2.5 text-xs">
+                      <label className="flex items-center justify-between gap-2 cursor-pointer select-none font-medium text-foreground">
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={guestBookingMode}
+                            onChange={(e) => setGuestBookingMode(e.target.checked)}
+                            className="rounded border-input text-primary focus:ring-primary w-4 h-4 cursor-pointer"
+                          />
+                          Use Complimentary Monthly Guest Pass ({guestPassSummary.remaining} left)
+                        </span>
+                      </label>
+                      {guestBookingMode && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                          <input
+                            type="text"
+                            placeholder="Guest Full Name *"
+                            value={guestNameInput}
+                            onChange={(e) => setGuestNameInput(e.target.value)}
+                            className="w-full h-8 px-2.5 rounded-md border border-input bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                          />
+                          <input
+                            type="tel"
+                            placeholder="Guest Phone (optional)"
+                            value={guestPhoneInput}
+                            onChange={(e) => setGuestPhoneInput(e.target.value)}
+                            className="w-full h-8 px-2.5 rounded-md border border-input bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!guestBookingMode && (
+                    <div className="p-3.5 rounded-xl bg-card border border-border/70 space-y-2 text-xs">
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span>Current Available Balance:</span>
+                        <span className="font-semibold text-foreground">{remainingCredits} {remainingCredits === 1 ? unitSingular : unitPlural}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span>Reservation Cost:</span>
+                        <span className="font-semibold text-rose-500">-{slotCost} {slotUnit}</span>
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-border/50">
+                        <span className="font-medium text-foreground">Passbook Balance After Booking:</span>
+                        <span className="font-bold text-emerald-500">{afterBalance} {afterBalance === 1 ? unitSingular : unitPlural}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
 
@@ -8207,17 +8408,20 @@ function WebMemberPortalWorkspaceInner() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setBookingSlotToConfirm(null)}
+              onClick={() => {
+                setBookingSlotToConfirm(null);
+                setGuestBookingMode(false);
+              }}
               className="text-xs"
             >
               Cancel
             </Button>
-            {bookingSlotToConfirm?.is_included_in_plan === false ? (
+            {bookingSlotToConfirm?.is_included_in_plan === false && !guestBookingMode ? (
               <Button
                 size="sm"
                 onClick={() => {
                   setBookingSlotToConfirm(null);
-                  setActiveTab("memberships");
+                  setActiveTab("passbook");
                 }}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs"
               >
@@ -8233,10 +8437,15 @@ function WebMemberPortalWorkspaceInner() {
                 bookingSlotToConfirm?.booking_state === "IN_PROGRESS" ||
                 (bookingSlotToConfirm?.start_time && new Date(bookingSlotToConfirm.start_time).getTime() <= nowMs)
               );
+              const modalCost = bookingSlotToConfirm?.is_credit_based ? Number(bookingSlotToConfirm?.required_credits ?? 1) : 1;
               return (
                 <Button
                   size="sm"
-                  disabled={isBookingSubmitting || remainingCredits <= 0 || isPast}
+                  disabled={
+                    isBookingSubmitting ||
+                    isPast ||
+                    (guestBookingMode ? !guestNameInput.trim() : remainingCredits < modalCost)
+                  }
                   onClick={handleConfirmBookClass}
                   className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs"
                 >
@@ -8244,6 +8453,8 @@ function WebMemberPortalWorkspaceInner() {
                     ? "Reserving..."
                     : isPast
                     ? "Class Has Ended"
+                    : guestBookingMode
+                    ? "Confirm Guest Pass"
                     : "Confirm & Reserve Spot"}
                 </Button>
               );
@@ -8263,14 +8474,27 @@ function WebMemberPortalWorkspaceInner() {
               Reschedule Workout Slot
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Select another available class slot to transfer your session reservation without losing credits.
+              {rescheduleBookingTarget?.is_guest_pass
+                ? "Select another available class slot for your guest. Complimentary guest passes incur 0 credit changes."
+                : "Select another available class slot to transfer your session reservation without losing credits."}
             </DialogDescription>
           </DialogHeader>
 
           {rescheduleBookingTarget && (
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 min-h-0">
-              <div className="p-3 rounded-xl border border-border/70 bg-accent/20">
-                <span className="text-[10px] text-muted-foreground uppercase font-semibold">Currently Booked:</span>
+              <div className="p-3 rounded-xl border border-border/70 bg-accent/20 space-y-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] text-muted-foreground uppercase font-semibold">Currently Booked:</span>
+                  {rescheduleBookingTarget.is_guest_pass ? (
+                    <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-semibold">
+                      Guest Pass{rescheduleBookingTarget.guest_name ? `: ${rescheduleBookingTarget.guest_name}` : ""} · 0 Credits
+                    </Badge>
+                  ) : rescheduleBookingTarget.is_credit_based ? (
+                    <Badge variant="outline" className="border-violet-500/40 bg-violet-500/10 text-violet-600 dark:text-violet-400 text-[10px] font-semibold">
+                      {rescheduleBookingTarget.credits_used ?? 1} {(rescheduleBookingTarget.credits_used ?? 1) === 1 ? "Credit" : "Credits"} Paid
+                    </Badge>
+                  ) : null}
+                </div>
                 <h5 className="text-sm font-bold text-foreground">{rescheduleBookingTarget.class_name}</h5>
                 <p className="text-xs text-muted-foreground">
                   {safeFormatDate(rescheduleBookingTarget.start_time, "EEE, MMM dd · hh:mm a")}
@@ -8331,6 +8555,15 @@ function WebMemberPortalWorkspaceInner() {
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
+                            {rescheduleBookingTarget.is_guest_pass ? (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 font-semibold">
+                                Free (Guest Pass)
+                              </span>
+                            ) : isCreditBasedMember ? (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/10 border border-violet-500/25 text-violet-600 dark:text-violet-400 font-semibold">
+                                {Number(occ.required_credits ?? 1)} {Number(occ.required_credits ?? 1) === 1 ? "Credit" : "Credits"}
+                              </span>
+                            ) : null}
                             <span className="text-[10px] text-emerald-500 font-semibold">
                               {occ.available_spots} spots
                             </span>
@@ -8404,8 +8637,8 @@ function WebMemberPortalWorkspaceInner() {
                   </p>
                   <p className="font-semibold text-foreground">
                     {cancelBookingTarget.late_cancellation_session_action === 'CONSUME'
-                      ? "⚠️ 1 session credit will be forfeited per gym policy."
-                      : "✓ Your session credit will be restored to your passbook."}
+                      ? `⚠️ ${cancelBookingTarget.is_credit_based ? `${cancelBookingTarget.credits_used ?? 1} credit(s)` : '1 session credit'} will be forfeited per gym policy.`
+                      : "✓ Your credit balance will be restored to your passbook."}
                   </p>
                   {Number(cancelBookingTarget.cancellation_fee || 0) > 0 && (
                     <p className="text-destructive font-medium">
@@ -8416,7 +8649,11 @@ function WebMemberPortalWorkspaceInner() {
               ) : (
                 <div className="p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                  <span>Eligible for full session refund. 1 credit will return to your passbook immediately.</span>
+                  <span>
+                    {cancelBookingTarget.is_guest_pass
+                      ? "Eligible for full refund. Your monthly guest pass will be restored immediately."
+                      : `Eligible for full refund. ${cancelBookingTarget.is_credit_based ? `${cancelBookingTarget.credits_used ?? 1} credit(s)` : '1 session credit'} will return to your passbook immediately.`}
+                  </span>
                 </div>
               )}
             </div>
@@ -9693,7 +9930,7 @@ function WebMemberPortalWorkspaceInner() {
                     <Zap className="h-3.5 w-3.5 fill-amber-500" />
                     Package Balance:
                   </span>
-                  <span>{remainingCredits} Sessions Available</span>
+                  <span>{remainingCredits} {unitPlural} Available</span>
                 </div>
               )}
 

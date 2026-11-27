@@ -50,6 +50,7 @@ export function ConfigurationWorkspace() {
     cancellation_cutoff_hours: 2,
     rescheduling_cutoff_hours: 2,
     max_reschedules_per_booking: 2,
+    reschedule_credit_diff_mode: 'ADJUST_DIFFERENCE',
     late_cancellation_allowed: true,
     late_cancellation_session_action: 'CONSUME',
     late_cancellation_fee: 0,
@@ -696,6 +697,36 @@ export function ConfigurationWorkspace() {
                     </div>
                     <p className="text-[11px] text-muted-foreground">
                       Limit how many times one booking can be rescheduled.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 p-3 rounded-lg border border-border/50 bg-background sm:col-span-2 lg:col-span-3">
+                    <Label htmlFor="resched_credit_diff" className="text-xs font-semibold text-foreground">
+                      Credit Class Switching Rule (Elite Credit Wallet)
+                    </Label>
+                    <select
+                      id="resched_credit_diff"
+                      value={bookingPolicy.reschedule_credit_diff_mode || 'ADJUST_DIFFERENCE'}
+                      onChange={(e) =>
+                        updateBooking(
+                          'reschedule_credit_diff_mode',
+                          e.target.value as 'ADJUST_DIFFERENCE' | 'BLOCK_MISMATCH' | 'KEEP_ORIGINAL'
+                        )
+                      }
+                      className="w-full h-9 rounded-md border border-input bg-background px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="ADJUST_DIFFERENCE">
+                        Adjust Difference Automatically (Charge extra credits or refund leftover credits)
+                      </option>
+                      <option value="BLOCK_MISMATCH">
+                        Same Credit Cost Only (Block moving to a class with different credit cost)
+                      </option>
+                      <option value="KEEP_ORIGINAL">
+                        Keep Original Deduction (Allow switch without refund or extra charge)
+                      </option>
+                    </select>
+                    <p className="text-[11px] text-muted-foreground">
+                      Controls what happens when an Elite credit member moves between classes with different credit costs (e.g., 1 credit vs 3 credits).
                     </p>
                   </div>
                 </div>

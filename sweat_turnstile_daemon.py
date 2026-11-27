@@ -160,8 +160,12 @@ _debounce_lock = threading.Lock()
 _last_seen: dict[str, float] = {}
 
 # Cache of cards already confirmed on a terminal: (base_url, card_no) -> monotonic ts
+PURGE_GUARD_SECONDS: float = 300.0
 _sync_cache_lock = threading.Lock()
 _synced_cards: dict[tuple[str, str], float] = {}
+_card_users: dict[tuple[str, str], str] = {}
+_purged_cards: dict[tuple[str, str], float] = {}
+_confirmed_revoked: dict[tuple[str, str], float] = {}
 
 
 def _init_config(env_file: Optional[str] = None) -> None:
@@ -343,22 +347,45 @@ def _dahua_login(base_url: str, timeout: int = 5) -> tuple[requests.Session, str
     return sess, d2['session']
 
 
+def _format_device_dt(iso_str: str, fallback: str) -> str:
+    """Converts an ISO-8601 timestamp to local naive 'YYYY-MM-DD HH:MM:SS' for Dahua cards."""
+    if not iso_str:
+        return fallback
+    try:
+        dt = datetime.fromisoformat(iso_str.replace('Z', '+00:00'))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone()
+        return dt.strftime('%Y-%m-%d %H:%M:%S')
+    except Exception:
+        return fallback
+
+
 def _register_cards_batch(
     terminal: TerminalConfig,
-    items: list[tuple[str, str, str]],
+    items: list[tuple[str, str, str, str, str]],
 ) -> int:
     """
-    Registers multiple (user_id, display_name, card_no) tuples using ONE login session.
-    Returns count of cards confirmed registered.
+    Registers multiple (user_id, display_name, card_no, valid_start, valid_end) tuples
+    using ONE login session. Returns count of cards confirmed registered.
     """
     if not items:
+        return 0
+    now_ts = time.monotonic()
+    with _sync_cache_lock:
+        filtered = [
+            item for item in items
+            if (now_ts - _purged_cards.get((terminal.base_url, item[2]), 0.0)) >= PURGE_GUARD_SECONDS
+            or (terminal.base_url, item[2]) not in _purged_cards
+        ]
+    if not filtered:
         return 0
     succeeded = 0
     try:
         sess, sid = _dahua_login(terminal.base_url, timeout=5)
         now_ts = time.monotonic()
-        for idx, (user_id, display_name, card_no) in enumerate(items):
-            sess.post(
+        logged_err = False
+        for idx, (user_id, display_name, card_no, valid_start, valid_end) in enumerate(filtered):
+            r_user = sess.post(
                 f'{terminal.base_url}/RPC2',
                 json={
                     'method': 'AccessUser.insertMulti',
@@ -377,20 +404,33 @@ def _register_cards_batch(
                     'params': {'CardList': [{
                         'CardNo': card_no, 'UserID': user_id, 'CardType': 1,
                         'UseTime': 0,
-                        'ValidDateStart': '2026-01-01 00:00:00',
-                        'ValidDateEnd': '2099-12-31 23:59:59',
+                        'ValidDateStart': valid_start,
+                        'ValidDateEnd': valid_end,
                     }]},
                     'id': 11 + idx * 2, 'session': sid,
                 },
                 timeout=8,
             )
-            if r.json().get('result', False):
+            rj = r.json()
+            err = rj.get('error') or {}
+            err_msg = str(err.get('message', ''))
+            fail_codes = (err.get('detail') or {}).get('FailCodes') or []
+            # 286064919 = Dahua/TimeWatch "Card already exists" batch error code
+            if rj.get('result', False) or 'exist' in err_msg.lower() or 286064919 in fail_codes:
                 succeeded += 1
                 with _sync_cache_lock:
                     _synced_cards[(terminal.base_url, card_no)] = now_ts
-        logger.debug('register_batch: %s %d/%d OK', terminal.name, succeeded, len(items))
+                    _card_users[(terminal.base_url, card_no)] = user_id
+                    _confirmed_revoked.pop((terminal.base_url, card_no), None)
+            elif not logged_err:
+                logged_err = True
+                logger.warning(
+                    'Card insert returned False on %s: user=%s card=%s',
+                    terminal.name, r_user.text[:140], r.text[:160],
+                )
+        logger.info('Synced %d/%d QR pass(es) onto %s', succeeded, len(filtered), terminal.name)
     except Exception as exc:
-        logger.warning('register_batch failed: %s count=%d err=%s', terminal.name, len(items), exc)
+        logger.warning('register_batch failed: %s count=%d err=%s', terminal.name, len(filtered), exc)
     return succeeded
 
 
@@ -398,24 +438,46 @@ def _delete_cards_batch(terminal: TerminalConfig, card_nos: list[str], batch_siz
     """Batch-removes cards from a terminal using ONE login session."""
     if not card_nos:
         return True
+    now_mono = time.monotonic()
+    with _sync_cache_lock:
+        known_users = {c: _card_users.get((terminal.base_url, c), '') for c in card_nos}
+        for c in card_nos:
+            _purged_cards[(terminal.base_url, c)] = now_mono
+            _synced_cards.pop((terminal.base_url, c), None)
     try:
         sess, sid = _dahua_login(terminal.base_url, timeout=5)
         all_ok = True
         for i in range(0, len(card_nos), batch_size):
             chunk = card_nos[i:i + batch_size]
-            r = sess.post(
-                f'{terminal.base_url}/RPC2',
-                json={
-                    'method': 'AccessCard.deleteMulti',
-                    'params': {'CardNoList': chunk},
-                    'id': 20 + i, 'session': sid,
-                },
-                timeout=10,
-            )
-            all_ok = all_ok and bool(r.json().get('result', False))
-        with _sync_cache_lock:
-            for c in card_nos:
-                _synced_cards.pop((terminal.base_url, c), None)
+            attempts: list[tuple[str, dict, int]] = [
+                ('AccessCard.deleteMulti', {'CardNoList': chunk}, 20 + i),
+                ('AccessCard.removeMulti', {'CardNoList': chunk}, 21 + i),
+            ]
+            user_ids = [known_users[c] for c in chunk if known_users.get(c)]
+            if user_ids:
+                attempts.append(('AccessUser.removeMulti', {'UserIDList': user_ids}, 22 + i))
+
+            chunk_ok = False
+            for method, params, req_id in attempts:
+                r = sess.post(
+                    f'{terminal.base_url}/RPC2',
+                    json={'method': method, 'params': params, 'id': req_id, 'session': sid},
+                    timeout=10,
+                )
+                chunk_ok = bool(r.json().get('result', False))
+                logger.info(
+                    'Delete card batch on %s (%s): %s',
+                    terminal.name, method, r.text[:200],
+                )
+                if chunk_ok:
+                    break
+            all_ok = all_ok and chunk_ok
+        if all_ok:
+            done_mono = time.monotonic()
+            with _sync_cache_lock:
+                for c in card_nos:
+                    _card_users.pop((terminal.base_url, c), None)
+                    _confirmed_revoked[(terminal.base_url, c)] = done_mono
         return all_ok
     except Exception as exc:
         logger.warning('delete_cards_batch failed: %s count=%d err=%s', terminal.name, len(card_nos), exc)
@@ -487,24 +549,40 @@ def _sync_tokens_to_terminals(force_all: bool = False) -> None:
     for b_id, branch_terminals in by_branch.items():
         tokens, revoked = _get_active_tokens(b_id)
 
-        # Immediately purge revoked/cancelled passes on branch terminals
+        # Immediately purge revoked/cancelled passes once per terminal unless overdue for retry
         if revoked:
             for term in branch_terminals:
-                _delete_cards_batch(term, revoked)
+                with _sync_cache_lock:
+                    to_revoke = [
+                        tok for tok in revoked
+                        if (term.base_url, tok) not in _confirmed_revoked
+                        or (now_mono - _confirmed_revoked[(term.base_url, tok)]) >= RESYNC_TTL_SECONDS
+                    ]
+                if to_revoke:
+                    _delete_cards_batch(term, to_revoke)
 
         if not tokens:
             continue
 
         for term in branch_terminals:
-            pending_items: list[tuple[str, str, str]] = []
+            pending_items: list[tuple[str, str, str, str, str]] = []
+            entry_cleanup: list[str] = []
             for token_info in tokens:
                 card_no = token_info.get('token', '')
                 user_id = token_info.get('user_id', '')
                 display_name = token_info.get('display_name', 'Member')
                 cat_code = (token_info.get('class_category_code') or '').strip().upper()
+                pass_status = (token_info.get('pass_status') or 'ACTIVE').upper()
                 if not card_no or not user_id:
                     continue
                 if not term.matches_category(cat_code):
+                    continue
+
+                # Once a pass has entered (CONSUMED_ENTERED), do NOT leave/re-push it on ENTRY terminals
+                if term.direction == 'ENTRY' and pass_status == 'CONSUMED_ENTERED':
+                    with _sync_cache_lock:
+                        if (term.base_url, card_no) in _synced_cards:
+                            entry_cleanup.append(card_no)
                     continue
 
                 if not force_all:
@@ -513,8 +591,12 @@ def _sync_tokens_to_terminals(force_all: bool = False) -> None:
                     if last_ts is not None and (now_mono - last_ts) < RESYNC_TTL_SECONDS:
                         continue
 
-                pending_items.append((user_id, display_name, card_no))
+                v_start = _format_device_dt(token_info.get('valid_from', ''), '2026-01-01 00:00:00')
+                v_end = _format_device_dt(token_info.get('valid_until', ''), '2099-12-31 23:59:59')
+                pending_items.append((user_id, display_name, card_no, v_start, v_end))
 
+            if entry_cleanup:
+                _delete_cards_batch(term, entry_cleanup)
             if pending_items:
                 _register_cards_batch(term, pending_items)
 
@@ -581,8 +663,27 @@ def _verify_token_with_cloud(
 # Scan processing & event listeners
 # ---------------------------------------------------------------------------
 
+def _extract_card_from_event_block(block: str) -> Optional[str]:
+    """Extracts CardNo / QR token from a Dahua or TimeWatch AccessControl/DoorCard event payload."""
+    if not block or not any(k in block for k in ('AccessControl', 'DoorCard', '_DoorCard_', 'CardNo', 'QRCode')):
+        return None
+    patterns = (
+        r'["\']CardNo["\']\s*[:=]\s*["\']([^"\']+)["\']',
+        r'\bCardNo\s*=\s*["\']?([A-Za-z0-9_-]{4,64})["\']?',
+        r'["\']CardNumber["\']\s*[:=]\s*["\']([^"\']+)["\']',
+        r'["\']QRCode["\']\s*[:=]\s*["\']([^"\']+)["\']',
+    )
+    for pat in patterns:
+        m = _re.search(pat, block)
+        if m:
+            tok = m.group(1).strip()
+            if tok:
+                return tok
+    return None
+
+
 def _process_scan(raw_token: str, direction: str, terminal: TerminalConfig) -> None:
-    """Validates scanned QR token against cloud CRM and pulses gate relay if granted."""
+    """Validates scanned QR token against cloud CRM, pulses relay, and removes consumed cards."""
     debounce_key = f'{terminal.base_url}:{raw_token}:{direction}'
     now_ts = time.monotonic()
     with _debounce_lock:
@@ -608,14 +709,19 @@ def _process_scan(raw_token: str, direction: str, terminal: TerminalConfig) -> N
     if result.get('allow_access'):
         member = result.get('user_name', 'Member')
         logger.info('>>> ACCESS GRANTED: %s (%s) <<<', member, direction)
+        # Purge from this directional gate before/as it unlocks so rescanning cannot pass locally
+        if terminal.direction in ('ENTRY', 'EXIT'):
+            _delete_cards_batch(terminal, [raw_token])
         _open_physical_gate(terminal.base_url, f'{direction} {member}')
     else:
         reason = result.get('reason', result.get('status', 'DENIED'))
         logger.warning('ACCESS DENIED: token=%s… reason=%s', raw_token[:6], reason)
+        if reason in ('REPLAY_ATTEMPT', 'EXPIRED', 'CANCELLED', 'WRONG_BRANCH', 'WRONG_ROOM_GATE'):
+            _delete_cards_batch(terminal, [raw_token])
 
 
 def _listen_terminal(terminal: TerminalConfig, stop_event: threading.Event) -> None:
-    """Subscribes to one terminal's HTTP event stream until stop_event is set."""
+    """Subscribes to one terminal's HTTP event stream line-by-line (zero 512B buffering stall)."""
     url = f'{terminal.base_url}/cgi-bin/eventManager.cgi?action=attach&codes=[All]'
     mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
     mgr.add_password(None, url, ADMIN_USER, ADMIN_PASS)
@@ -627,22 +733,29 @@ def _listen_terminal(terminal: TerminalConfig, stop_event: threading.Event) -> N
         try:
             logger.info('[%s] Connecting to event stream…', terminal.name)
             with opener.open(url, timeout=300) as resp:
+                ctype = str(resp.headers.get('Content-Type') or '')
+                bm = _re.search(r'boundary=([^;\s]+)', ctype, _re.IGNORECASE)
+                boundary = bm.group(1).strip('"\'') if bm else 'myboundary'
                 logger.info('[%s] STREAM CONNECTED — waiting for QR scans…', terminal.name)
-                buffer = ''
+
+                event_lines: list[str] = []
+                in_access_event = False
+                brace_depth = 0
+
                 while not stop_event.is_set():
-                    chunk = resp.read(512)
-                    if not chunk:
+                    raw_line = resp.readline()
+                    if not raw_line:
                         logger.warning('[%s] Stream ended. Reconnecting in 2s…', terminal.name)
                         break
-                    buffer += chunk.decode('utf-8', errors='ignore')
 
-                    while '--myboundary' in buffer:
-                        part, buffer = buffer.split('--myboundary', 1)
-                        if 'Code=AccessControl' not in part and 'CardNo' not in part:
-                            continue
-                        m = _re.search(r'["\']CardNo["\']\s*:\s*["\']([^"\']+)["\']', part)
-                        if m:
-                            card_no = m.group(1).strip()
+                    line = raw_line.decode('utf-8', errors='ignore')
+                    stripped = line.strip()
+
+                    is_boundary = stripped.startswith('--') and boundary in stripped
+                    if is_boundary:
+                        if event_lines:
+                            block = '\n'.join(event_lines)
+                            card_no = _extract_card_from_event_block(block)
                             if card_no:
                                 logger.info('[%s] SCAN EVENT — CardNo: %s…', terminal.name, card_no[:6])
                                 threading.Thread(
@@ -651,6 +764,45 @@ def _listen_terminal(terminal: TerminalConfig, stop_event: threading.Event) -> N
                                     daemon=True,
                                     name=f'scan-{terminal.name}-{card_no[:4]}',
                                 ).start()
+                        event_lines = []
+                        in_access_event = False
+                        brace_depth = 0
+                        continue
+
+                    if 'Code=' in stripped:
+                        event_lines = [line]
+                        in_access_event = any(
+                            tag in stripped for tag in ('Code=AccessControl', 'Code=DoorCard', 'Code=_DoorCard_', 'CardNo')
+                        )
+                        brace_depth = line.count('{') - line.count('}')
+                        if in_access_event:
+                            logger.info('[%s] Card/Access event detected: %s', terminal.name, stripped[:120])
+                    elif event_lines:
+                        event_lines.append(line)
+                        if 'CardNo' in stripped or 'QRCode' in stripped or 'CardNumber' in stripped:
+                            in_access_event = True
+                        brace_depth += line.count('{') - line.count('}')
+
+                    # Flush immediately when single/multi-line data={...} closes without waiting for next event
+                    if in_access_event and brace_depth <= 0 and ('}' in stripped or 'CardNo=' in stripped):
+                        block = '\n'.join(event_lines)
+                        card_no = _extract_card_from_event_block(block)
+                        if card_no:
+                            logger.info('[%s] SCAN EVENT — CardNo: %s…', terminal.name, card_no[:6])
+                            threading.Thread(
+                                target=_process_scan,
+                                args=(card_no, terminal.direction, terminal),
+                                daemon=True,
+                                name=f'scan-{terminal.name}-{card_no[:4]}',
+                            ).start()
+                            event_lines = []
+                            in_access_event = False
+                            brace_depth = 0
+                        else:
+                            logger.debug('[%s] Unparsed card event body: %s', terminal.name, block[:300])
+                            event_lines = []
+                            in_access_event = False
+                            brace_depth = 0
         except Exception as exc:
             if not stop_event.is_set():
                 logger.error('[%s] Stream error: %s. Reconnecting in 3s…', terminal.name, exc)
@@ -752,7 +904,10 @@ def _main() -> None:
             card_no = argv[3]
             terminals = _fetch_all_terminals()
             for t in terminals:
-                cnt = _register_cards_batch(t, [(user_id, display_name, card_no)])
+                cnt = _register_cards_batch(
+                    t,
+                    [(user_id, display_name, card_no, '2026-01-01 00:00:00', '2099-12-31 23:59:59')],
+                )
                 print(f'  [{t.name}] → {"OK" if cnt else "FAIL"}')
             sys.exit(0)
 

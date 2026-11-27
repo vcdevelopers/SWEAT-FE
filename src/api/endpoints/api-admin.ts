@@ -769,6 +769,7 @@ export interface BookingPolicyData {
   cancellation_cutoff_hours: number;
   rescheduling_cutoff_hours: number;
   max_reschedules_per_booking: number;
+  reschedule_credit_diff_mode?: 'ADJUST_DIFFERENCE' | 'BLOCK_MISMATCH' | 'KEEP_ORIGINAL';
   late_cancellation_allowed: boolean;
   late_cancellation_session_action: 'CONSUME' | 'RESTORE' | 'NO_ACTION';
   late_cancellation_fee: string | number;

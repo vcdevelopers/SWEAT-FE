@@ -3606,10 +3606,17 @@ export const PurchaseProgramPackageModal: React.FC<{
     return list
       .filter((p: any) => p.is_active !== false && p.status !== 'INACTIVE' && p.status !== 'ARCHIVED')
       .map((p: any) => {
+        const isUnlimited = Boolean(p.is_unlimited);
+        const explicitSessions =
+          p.total_sessions != null && Number(p.total_sessions) > 0
+            ? Number(p.total_sessions)
+            : p.session_count != null && Number(p.session_count) > 0
+            ? Number(p.session_count)
+            : null;
         const match = (p.name || '').match(/(\d+)\s*session/i);
-        const sCount = match
-          ? parseInt(match[1], 10)
-          : (p.total_sessions || p.session_count || (p.duration_months ? p.duration_months * 24 : 36));
+        const sCount = isUnlimited
+          ? null
+          : explicitSessions ?? (match ? parseInt(match[1], 10) : null);
 
         return {
           id: p.id || p.package_id,
@@ -3617,8 +3624,9 @@ export const PurchaseProgramPackageModal: React.FC<{
           program_id: p.program_id,
           program_name: p.program_name || 'Standard Program',
           category_name: p.category_name || p.category || 'General',
-          price: Number(p.price || 0),
+          price: Number(p.price ?? 0),
           sessions: sCount,
+          is_unlimited: isUnlimited,
           validity_days: p.validity_days || (p.duration_months ? p.duration_months * 30 : 90),
           description: p.description,
         };
@@ -3688,7 +3696,11 @@ export const PurchaseProgramPackageModal: React.FC<{
       });
     }
 
-    return pkgs.sort((a: any, b: any) => (a.sessions || 0) - (b.sessions || 0) || a.price - b.price);
+    return pkgs.sort((a: any, b: any) => {
+      const sa = a.is_unlimited ? Number.MAX_SAFE_INTEGER : (a.sessions ?? 0);
+      const sb = b.is_unlimited ? Number.MAX_SAFE_INTEGER : (b.sessions ?? 0);
+      return sa - sb || a.price - b.price;
+    });
   }, [allPackages, selectedProgramId, selectedCategory, activePrograms, filteredPrograms]);
 
   // Auto-select first package when filtered list updates
@@ -3707,7 +3719,7 @@ export const PurchaseProgramPackageModal: React.FC<{
   }, [filteredPackages, selectedPackageId]);
 
   const priceEstimate = useMemo(() => {
-    return selectedPkg?.price || 15000;
+    return selectedPkg ? Number(selectedPkg.price ?? 0) : 0;
   }, [selectedPkg]);
 
   const finalPayable = useMemo(() => {
@@ -3858,7 +3870,11 @@ export const PurchaseProgramPackageModal: React.FC<{
                             </Badge>
                           </div>
                           <div className="text-muted-foreground text-[11px] mt-0.5">
-                            {pkg.sessions} Sessions · {pkg.validity_days} Days Validity
+                            {pkg.is_unlimited
+                              ? `Unlimited Sessions · ${pkg.validity_days} Days Validity`
+                              : pkg.sessions != null
+                              ? `${pkg.sessions} ${pkg.sessions === 1 ? 'Session' : 'Sessions'} · ${pkg.validity_days} Days Validity`
+                              : `${pkg.validity_days} Days Validity`}
                           </div>
                         </div>
                         <div className="text-right">
