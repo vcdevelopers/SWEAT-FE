@@ -30,6 +30,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarRange,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -412,25 +414,25 @@ export function TrainerScheduleModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-card border-border">
+      <DialogContent className="w-[96vw] max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 bg-card border-border">
         <DialogHeader>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <DialogTitle className="text-xl font-bold flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-primary" />
-                Trainer Roster & Schedules: {trainer.trainer_name || trainer.trainer_code}
+              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-primary shrink-0" />
+                <span>Trainer Roster &amp; Schedules: {trainer.trainer_name || trainer.trainer_code}</span>
               </DialogTitle>
-              <DialogDescription className="text-sm text-muted-foreground mt-1">
+              <DialogDescription className="text-xs sm:text-sm text-muted-foreground mt-1">
                 Configure weekly working hours, manage week-offs, and register date-specific exceptions.
               </DialogDescription>
             </div>
             <Badge
               variant="outline"
-              className={
+              className={`self-start sm:self-center shrink-0 ${
                 trainer.trainer_status === 'ACTIVE'
                   ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
                   : 'bg-muted text-muted-foreground'
-              }
+              }`}
             >
               {trainer.trainer_status}
             </Badge>
@@ -439,11 +441,11 @@ export function TrainerScheduleModal({
 
         <div className="space-y-6 pt-2">
           {/* Trainer & Branch Selector Toolbar */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 rounded-lg border border-border bg-muted/40">
-            <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 p-3 rounded-lg border border-border bg-muted/40">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full lg:w-auto">
               {!isTrainer && trainers && trainers.length > 1 && (
                 <div className="flex items-center gap-2">
-                  <Label className="text-sm font-semibold whitespace-nowrap">Trainer:</Label>
+                  <Label className="text-xs sm:text-sm font-semibold whitespace-nowrap">Trainer:</Label>
                   <select
                     value={trainer.id}
                     onChange={(e) => {
@@ -452,16 +454,21 @@ export function TrainerScheduleModal({
                         onSelectTrainer(found);
                       }
                     }}
-                    className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm font-medium shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                    className="h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 py-1 text-xs sm:text-sm font-medium shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
                   >
-                    {trainers
+                    {[...trainers]
                       .filter((t) => {
                         const s = String(t.trainer_status || '').toUpperCase();
                         return s !== 'INACTIVE' && s !== 'TERMINATED' && s !== 'DEACTIVATED';
                       })
+                      .sort((a, b) =>
+                        (a.trainer_name || a.trainer_code || '').localeCompare(
+                          b.trainer_name || b.trainer_code || ''
+                        )
+                      )
                       .map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.trainer_name || t.trainer_code} ({t.trainer_code})
+                          {t.trainer_name || t.trainer_code}
                         </option>
                       ))}
                   </select>
@@ -469,11 +476,11 @@ export function TrainerScheduleModal({
               )}
 
               <div className="flex items-center gap-2">
-                <Label className="text-sm font-semibold whitespace-nowrap">Target Branch:</Label>
+                <Label className="text-xs sm:text-sm font-semibold whitespace-nowrap">Target Branch:</Label>
                 <select
                   value={selectedBranchId}
                   onChange={(e) => setSelectedBranchId(e.target.value)}
-                  className="w-full sm:w-52 h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="w-full sm:w-52 h-9 rounded-md border border-input bg-background px-3 py-1 text-xs sm:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 >
                   {branches
                     .filter((b) => b.is_active !== false && String((b as any).status || 'ACTIVE').toUpperCase() === 'ACTIVE')
@@ -487,7 +494,7 @@ export function TrainerScheduleModal({
             </div>
 
             {/* Replicate from branch toolbar */}
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-2 w-full lg:w-auto">
               <select
                 value={sourceReplicateBranchId}
                 onChange={(e) => setSourceReplicateBranchId(e.target.value)}
@@ -508,10 +515,11 @@ export function TrainerScheduleModal({
                 size="sm"
                 onClick={handleReplicateFromBranch}
                 disabled={!sourceReplicateBranchId}
-                className="h-9 px-3 gap-1 text-xs whitespace-nowrap"
+                className="h-9 px-3 gap-1 text-xs whitespace-nowrap shrink-0"
               >
                 <Copy className="w-3.5 h-3.5" />
-                Copy Roster
+                <span className="hidden sm:inline">Copy Roster</span>
+                <span className="sm:hidden">Copy</span>
               </Button>
             </div>
           </div>
@@ -555,40 +563,42 @@ export function TrainerScheduleModal({
                   </div>
 
                   {/* Week Navigation Controls */}
-                  <div className="flex items-center gap-1.5 self-end sm:self-center">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setTargetWeekStart((prev) => shiftWeek(prev, -1))}
-                      className="h-8 px-2.5 text-xs gap-1"
-                      title="Previous Week"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Prev</span>
-                    </Button>
-                    {!weekInfo.isCurrentWeek && (
+                  <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
+                    <div className="flex items-center gap-1">
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="outline"
                         size="sm"
-                        onClick={() => setTargetWeekStart(formatToDateStr(getMonday()))}
-                        className="h-8 px-2.5 text-xs font-semibold"
+                        onClick={() => setTargetWeekStart((prev) => shiftWeek(prev, -1))}
+                        className="h-8 px-2.5 text-xs gap-1"
+                        title="Previous Week"
                       >
-                        This Week
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Prev</span>
                       </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setTargetWeekStart((prev) => shiftWeek(prev, 1))}
-                      className="h-8 px-2.5 text-xs gap-1"
-                      title="Next Week"
-                    >
-                      <span className="hidden sm:inline">Next</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </Button>
+                      {!weekInfo.isCurrentWeek && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setTargetWeekStart(formatToDateStr(getMonday()))}
+                          className="h-8 px-2.5 text-xs font-semibold"
+                        >
+                          This Week
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setTargetWeekStart((prev) => shiftWeek(prev, 1))}
+                        className="h-8 px-2.5 text-xs gap-1"
+                        title="Next Week"
+                      >
+                        <span className="hidden sm:inline">Next</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
                     <Input
                       type="date"
                       value={weekInfo.startDate}
@@ -597,16 +607,16 @@ export function TrainerScheduleModal({
                           setTargetWeekStart(formatToDateStr(getMonday(e.target.value)));
                         }
                       }}
-                      className="h-8 w-34 text-xs font-mono"
+                      className="h-8 w-32 sm:w-34 text-xs font-mono"
                       title="Select calendar week"
                     />
                   </div>
                 </div>
 
                 {/* Scope Selection: Specific Week vs Ongoing Template */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-primary/15 text-xs">
-                  <span className="text-muted-foreground font-semibold">Roster Application Scope:</span>
-                  <div className="flex items-center gap-4">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-2.5 border-t border-primary/15 text-xs">
+                  <span className="text-muted-foreground font-semibold shrink-0">Roster Application Scope:</span>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 w-full sm:w-auto">
                     <label className="flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="radio"
@@ -639,16 +649,16 @@ export function TrainerScheduleModal({
               <div className="flex items-start gap-2.5 p-3 rounded-lg border border-blue-500/20 bg-blue-500/5 text-xs text-muted-foreground">
                 <Info className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" />
                 <span>
-                  <strong className="text-foreground">Attendance & Week-Off Policy:</strong> Days without an active schedule row represent a scheduled Week-Off (normally unavailable). A trainer is <strong>never</strong> marked absent for a week-off day; absence is strictly tracked via attendance for scheduled classes.
+                  <strong className="text-foreground">Attendance &amp; Week-Off Policy:</strong> Days without an active schedule row represent a scheduled Week-Off (normally unavailable). A trainer is <strong>never</strong> marked absent for a week-off day; absence is strictly tracked via attendance for scheduled classes.
                 </span>
               </div>
 
               {/* Quick Apply Bar */}
               <div className="flex flex-col gap-2.5 p-3 rounded-lg border border-border bg-card">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span className="text-xs font-semibold">Custom Hours:</span>
+                    <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span className="text-xs font-semibold whitespace-nowrap">Custom Hours:</span>
                     <Input
                       type="time"
                       value={quickStartTime}
@@ -673,7 +683,7 @@ export function TrainerScheduleModal({
                     </Button>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Button
                       type="button"
                       variant="outline"
@@ -691,7 +701,7 @@ export function TrainerScheduleModal({
                         });
                         toast.info('Mon-Fri set On Duty; Sat-Sun set to Week-Off');
                       }}
-                      className="h-8 text-xs"
+                      className="h-8 text-xs flex-1 sm:flex-none"
                     >
                       Mon-Fri Active
                     </Button>
@@ -710,7 +720,7 @@ export function TrainerScheduleModal({
                         });
                         toast.info('Mon-Sat set On Duty; Sun set to Week-Off');
                       }}
-                      className="h-8 text-xs"
+                      className="h-8 text-xs flex-1 sm:flex-none"
                     >
                       Mon-Sat Active
                     </Button>
@@ -719,7 +729,7 @@ export function TrainerScheduleModal({
 
                 {/* Studio Shift Allocation Presets */}
                 <div className="flex items-center gap-2 pt-2 border-t border-border/50 flex-wrap text-xs">
-                  <span className="text-muted-foreground font-medium text-[11px]">Shift Presets:</span>
+                  <span className="text-muted-foreground font-medium text-[11px] whitespace-nowrap">Shift Presets:</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -801,7 +811,7 @@ export function TrainerScheduleModal({
               </div>
 
               {/* 7 Days Table/Cards with Exact Calendar Dates */}
-              <div className="divide-y divide-border rounded-lg border border-border bg-card overflow-hidden">
+              <div className="divide-y divide-border rounded-xl border border-border bg-card overflow-hidden">
                 {weekInfo.days.map((dayInfo) => {
                   const day = weeklyState[dayInfo.id] || {
                     isOnDuty: false,
@@ -812,202 +822,233 @@ export function TrainerScheduleModal({
                   return (
                     <div
                       key={dayInfo.id}
-                      className={`flex flex-col sm:flex-row sm:items-center justify-between p-3 gap-3 transition-colors ${
-                        day.isOnDuty ? 'bg-background' : 'bg-muted/30 opacity-80'
+                      className={`p-3.5 sm:p-4 transition-colors space-y-3 ${
+                        day.isOnDuty ? 'bg-background' : 'bg-muted/20 opacity-80'
                       } ${dayInfo.isToday ? 'border-l-4 border-l-primary' : ''}`}
                     >
-                      <div className="flex items-center gap-3 min-w-[200px]">
-                        <div
-                          className={`w-2 h-2 rounded-full ${
-                            day.isOnDuty ? 'bg-emerald-500' : 'bg-amber-500'
-                          }`}
-                        />
-                        <div className="flex flex-col">
+                      {/* Top Row: Day Identity & Status Switch */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-border/40">
+                        {/* Left: Day Info */}
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <div
+                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                              day.isOnDuty ? 'bg-emerald-500 ring-2 ring-emerald-500/20' : 'bg-amber-500 ring-2 ring-amber-500/20'
+                            }`}
+                          />
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm">{dayInfo.fullName}</span>
+                            <span className="font-bold text-sm text-foreground">{dayInfo.fullName}</span>
                             <span className="text-xs text-muted-foreground font-mono">
                               ({dayInfo.dayOfMonth} {dayInfo.monthShort})
                             </span>
                             {dayInfo.isToday && (
-                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-primary/10 text-primary border-primary/20">
+                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-primary/10 text-primary border-primary/20 font-semibold">
                                 Today
                               </Badge>
                             )}
                           </div>
-                          <span className="text-[11px] text-muted-foreground font-mono">
-                            {dayInfo.dateStr}
-                          </span>
-                        </div>
-                        <Badge
-                          variant={day.isOnDuty ? 'default' : 'secondary'}
-                          className="text-[10px] px-1.5 py-0 shrink-0"
-                        >
-                          {day.isOnDuty ? 'On Duty' : 'Week-Off'}
-                        </Badge>
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={day.isOnDuty}
-                            onCheckedChange={(checked) =>
-                              setWeeklyState((prev) => ({
-                                ...prev,
-                                [dayInfo.id]: {
-                                  ...prev[dayInfo.id],
-                                  isOnDuty: checked,
-                                },
-                              }))
-                            }
-                          />
-                          <Label className="text-xs text-muted-foreground cursor-pointer">
-                            {day.isOnDuty ? 'Working Shift' : 'Week-Off'}
-                          </Label>
+                          <Badge
+                            variant={day.isOnDuty ? 'default' : 'secondary'}
+                            className={`text-[10px] px-2 py-0.5 shrink-0 font-medium ${
+                              day.isOnDuty
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                : 'bg-muted text-muted-foreground border border-border'
+                            }`}
+                          >
+                            {day.isOnDuty ? 'On Duty' : 'Week-Off'}
+                          </Badge>
                         </div>
 
-                        {day.isOnDuty ? (
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                            {/* Shift 1 */}
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] font-semibold text-muted-foreground uppercase shrink-0">
-                                Shift 1:
-                              </span>
-                              <Input
-                                type="time"
-                                value={day.startTime}
-                                onChange={(e) =>
-                                  setWeeklyState((prev) => ({
-                                    ...prev,
-                                    [dayInfo.id]: {
-                                      ...prev[dayInfo.id],
-                                      startTime: e.target.value,
-                                    },
-                                  }))
-                                }
-                                className="h-8 w-24 text-xs font-mono"
-                              />
-                              <span className="text-xs text-muted-foreground">to</span>
-                              <Input
-                                type="time"
-                                value={day.endTime}
-                                onChange={(e) =>
-                                  setWeeklyState((prev) => ({
-                                    ...prev,
-                                    [dayInfo.id]: {
-                                      ...prev[dayInfo.id],
-                                      endTime: e.target.value,
-                                    },
-                                  }))
-                                }
-                                className="h-8 w-24 text-xs font-mono"
-                              />
-                            </div>
+                        {/* Right: Working Switch & Split Toggle */}
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2 bg-muted/40 px-2.5 py-1 rounded-md border border-border/50">
+                            <Switch
+                              checked={day.isOnDuty}
+                              onCheckedChange={(checked) =>
+                                setWeeklyState((prev) => ({
+                                  ...prev,
+                                  [dayInfo.id]: {
+                                    ...prev[dayInfo.id],
+                                    isOnDuty: checked,
+                                  },
+                                }))
+                              }
+                            />
+                            <Label className="text-xs text-foreground font-medium cursor-pointer select-none">
+                              {day.isOnDuty ? 'Working Shift' : 'Week-Off'}
+                            </Label>
+                          </div>
 
-                            {/* Split Shift Toggle */}
+                          {day.isOnDuty && !day.hasSplitShift && (
                             <Button
                               type="button"
-                              variant={day.hasSplitShift ? 'secondary' : 'outline'}
+                              variant="outline"
                               size="sm"
                               onClick={() =>
                                 setWeeklyState((prev) => ({
                                   ...prev,
                                   [dayInfo.id]: {
                                     ...prev[dayInfo.id],
-                                    hasSplitShift: !prev[dayInfo.id]?.hasSplitShift,
+                                    hasSplitShift: true,
                                     splitStartTime: prev[dayInfo.id]?.splitStartTime || '17:00',
                                     splitEndTime: prev[dayInfo.id]?.splitEndTime || '21:00',
                                   },
                                 }))
                               }
-                              className={`h-7 px-2 text-[11px] gap-1 cursor-pointer ${
-                                day.hasSplitShift
-                                  ? 'bg-primary/10 text-primary border border-primary/30 font-semibold'
-                                  : 'text-muted-foreground border-dashed'
-                              }`}
+                              className="h-7 px-2.5 text-[11px] gap-1 text-primary border-dashed border-primary/40 hover:bg-primary/5"
+                              title="Add second/evening shift for this day"
                             >
                               <Plus className="size-3" />
-                              {day.hasSplitShift ? 'Split Shift' : '+ Split Shift'}
+                              <span>Add Split Shift</span>
                             </Button>
-
-                            {/* Shift 2 (Split Shift Input) */}
-                            {day.hasSplitShift && (
-                              <div className="flex items-center gap-1.5 pl-2 sm:border-l border-border/60 flex-wrap">
-                                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 whitespace-nowrap">
-                                  Midday Break: {day.endTime} – {day.splitStartTime || '17:00'}
-                                </span>
-                                <span className="text-[10px] font-semibold text-primary uppercase shrink-0">
-                                  Shift 2:
-                                </span>
-                                <Input
-                                  type="time"
-                                  value={day.splitStartTime || '17:00'}
-                                  onChange={(e) =>
-                                    setWeeklyState((prev) => ({
-                                      ...prev,
-                                      [dayInfo.id]: {
-                                        ...prev[dayInfo.id],
-                                        splitStartTime: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="h-8 w-24 text-xs font-mono"
-                                />
-                                <span className="text-xs text-muted-foreground">to</span>
-                                <Input
-                                  type="time"
-                                  value={day.splitEndTime || '21:00'}
-                                  onChange={(e) =>
-                                    setWeeklyState((prev) => ({
-                                      ...prev,
-                                      [dayInfo.id]: {
-                                        ...prev[dayInfo.id],
-                                        splitEndTime: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="h-8 w-24 text-xs font-mono"
-                                />
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() =>
-                                    setWeeklyState((prev) => ({
-                                      ...prev,
-                                      [dayInfo.id]: {
-                                        ...prev[dayInfo.id],
-                                        hasSplitShift: false,
-                                      },
-                                    }))
-                                  }
-                                  className="size-7 text-muted-foreground hover:text-destructive cursor-pointer"
-                                  title="Remove split shift"
-                                >
-                                  <Trash2 className="size-3" />
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-xs italic text-muted-foreground">
-                            Normally unavailable (No schedule row)
-                          </span>
-                        )}
+                          )}
+                        </div>
                       </div>
+
+                      {/* Bottom: Shifts or Week-Off State */}
+                      {!day.isOnDuty ? (
+                        <div className="text-xs text-muted-foreground italic flex items-center gap-2 py-1 px-1">
+                          <Info className="w-3.5 h-3.5 text-muted-foreground/60 shrink-0" />
+                          <span>Scheduled Week-Off — Trainer is normally unavailable on this day (no schedule active).</span>
+                        </div>
+                      ) : (
+                        <div className={`grid gap-3 pt-1 ${day.hasSplitShift ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+                          {/* Shift 1 Card */}
+                          <div className="p-2.5 rounded-lg border border-border/70 bg-muted/20 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                <span>Shift 1 (Morning / Standard)</span>
+                              </div>
+                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background text-muted-foreground font-mono">
+                                Primary
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 min-w-0">
+                                <label className="text-[10px] text-muted-foreground block mb-0.5">Start Time</label>
+                                <Input
+                                  type="time"
+                                  value={day.startTime}
+                                  onChange={(e) =>
+                                    setWeeklyState((prev) => ({
+                                      ...prev,
+                                      [dayInfo.id]: {
+                                        ...prev[dayInfo.id],
+                                        startTime: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  className="h-8 w-full text-xs font-mono bg-background"
+                                />
+                              </div>
+                              <span className="text-xs text-muted-foreground self-end pb-1.5">to</span>
+                              <div className="flex-1 min-w-0">
+                                <label className="text-[10px] text-muted-foreground block mb-0.5">End Time</label>
+                                <Input
+                                  type="time"
+                                  value={day.endTime}
+                                  onChange={(e) =>
+                                    setWeeklyState((prev) => ({
+                                      ...prev,
+                                      [dayInfo.id]: {
+                                        ...prev[dayInfo.id],
+                                        endTime: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  className="h-8 w-full text-xs font-mono bg-background"
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Shift 2 Card (if Split Shift) */}
+                          {day.hasSplitShift && (
+                            <div className="p-2.5 rounded-lg border border-primary/25 bg-primary/5 space-y-2 relative">
+                              <div className="flex items-center justify-between gap-1 flex-wrap">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                                  <Moon className="w-3.5 h-3.5 text-primary shrink-0" />
+                                  <span>Shift 2 (Evening Split)</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[9px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 whitespace-nowrap">
+                                    Midday Break: {day.endTime} – {day.splitStartTime || '17:00'}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() =>
+                                      setWeeklyState((prev) => ({
+                                        ...prev,
+                                        [dayInfo.id]: {
+                                          ...prev[dayInfo.id],
+                                          hasSplitShift: false,
+                                        },
+                                      }))
+                                    }
+                                    className="size-6 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded"
+                                    title="Remove split shift"
+                                  >
+                                    <Trash2 className="size-3" />
+                                  </Button>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <label className="text-[10px] text-muted-foreground block mb-0.5">Start Time</label>
+                                  <Input
+                                    type="time"
+                                    value={day.splitStartTime || '17:00'}
+                                    onChange={(e) =>
+                                      setWeeklyState((prev) => ({
+                                        ...prev,
+                                        [dayInfo.id]: {
+                                          ...prev[dayInfo.id],
+                                          splitStartTime: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    className="h-8 w-full text-xs font-mono bg-background"
+                                  />
+                                </div>
+                                <span className="text-xs text-muted-foreground self-end pb-1.5">to</span>
+                                <div className="flex-1 min-w-0">
+                                  <label className="text-[10px] text-muted-foreground block mb-0.5">End Time</label>
+                                  <Input
+                                    type="time"
+                                    value={day.splitEndTime || '21:00'}
+                                    onChange={(e) =>
+                                      setWeeklyState((prev) => ({
+                                        ...prev,
+                                        [dayInfo.id]: {
+                                          ...prev[dayInfo.id],
+                                          splitEndTime: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    className="h-8 w-full text-xs font-mono bg-background"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
 
               {/* Action Buttons */}
-              <div className="flex justify-end gap-3 pt-2">
-                <Button variant="outline" onClick={onClose}>
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 border-t border-border/60">
+                <Button variant="outline" onClick={onClose} className="w-full sm:w-auto">
                   Cancel
                 </Button>
                 <Button
                   onClick={handleSaveRoster}
                   disabled={bulkSyncMutation.isPending}
-                  className="gap-2 min-w-[160px] font-semibold"
+                  className="w-full sm:w-auto gap-2 min-w-[160px] font-semibold"
                 >
                   {bulkSyncMutation.isPending ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />

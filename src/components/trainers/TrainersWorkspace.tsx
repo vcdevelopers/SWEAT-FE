@@ -288,7 +288,7 @@ export function TrainersWorkspace() {
     setIsCheckingSlot(true);
     setAvailabilityResult(null);
     try {
-      const isoStart = `${checkDate}T${checkTime}:00Z`;
+      const isoStart = `${checkDate}T${checkTime}:00`;
       const branchId = selectedBranchId || branches[0]?.id || '';
       const result = await workforceApi.checkAvailability(selectedTrainer.id, {
         start_datetime: isoStart,
@@ -1338,7 +1338,8 @@ export function TrainersWorkspace() {
                   setIsScanningEligible(true);
                   setEligibleList(null);
                   try {
-                    const isoStart = `${checkDate}T${checkTime}:00Z`;
+                    // Use local branch wall-clock time (do NOT append 'Z' which would shift 10:00 AM to 3:30 PM IST)
+                    const isoStart = `${checkDate}T${checkTime}:00`;
                     const branchId = selectedBranchId || branches[0]?.id || '';
                     const res = await workforceApi.findEligibleTrainers({
                       start_datetime: isoStart,
