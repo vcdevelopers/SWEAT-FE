@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
@@ -53,7 +54,7 @@ export const TrainerAllottedClassesView: React.FC<TrainerAllottedClassesViewProp
   const { user } = useAuth();
   const isOrgAdmin = isOrganizationAdmin(user);
 
-  const [selectedTrainerId, setSelectedTrainerId] = useState<string>(initialTrainerId || '');
+  const [selectedTrainerId, setSelectedTrainerId] = useState<string>(initialTrainerId || 'ALL');
   const [dateRangeFilter, setDateRangeFilter] = useState<'today' | 'week' | 'all' | 'custom'>('week');
   const [customFromDate, setCustomFromDate] = useState<string>('');
   const [customToDate, setCustomToDate] = useState<string>('');
@@ -140,22 +141,16 @@ export const TrainerAllottedClassesView: React.FC<TrainerAllottedClassesViewProp
 
   const isTrainer = !isOrgAdmin && (isTrainerUser(user, trainers) || !!currentTrainer);
 
-  // Auto-select trainer: if trainer login, strictly lock to self; otherwise select first available
+  // Auto-select trainer: if trainer login, strictly lock to self; otherwise default to ALL for admins
   React.useEffect(() => {
     if (!initialTrainerId) {
       if (isTrainer && currentTrainer) {
         if (selectedTrainerId !== currentTrainer.id) {
           setSelectedTrainerId(currentTrainer.id);
         }
-      } else if (!selectedTrainerId && trainers.length > 0) {
-        if (currentTrainer) {
-          setSelectedTrainerId(currentTrainer.id);
-        } else {
-          setSelectedTrainerId(trainers[0].id);
-        }
       }
     }
-  }, [currentTrainer, initialTrainerId, isTrainer, selectedTrainerId, trainers]);
+  }, [currentTrainer, initialTrainerId, isTrainer, selectedTrainerId]);
 
   // Determine effective dates for query
   const todayStr = React.useMemo(() => {
@@ -422,9 +417,19 @@ export const TrainerAllottedClassesView: React.FC<TrainerAllottedClassesViewProp
         <div className="p-10 text-center rounded-xl border border-dashed border-border bg-card shadow-2xs">
           <Award className="size-10 text-muted-foreground/40 mx-auto mb-2" />
           <h4 className="text-base font-semibold text-foreground">No Allotted Classes Found</h4>
-          <p className="text-xs sm:text-sm text-muted-foreground max-w-sm mx-auto mt-1 mb-4">
-            There are no classes currently assigned to {displayName} for the selected date range.
+          <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto mt-1 mb-4">
+            {selectedTrainerId === 'ALL'
+              ? 'No classes with allotted trainers were found for the selected date range. You can schedule group classes and allot trainers from Operations > Classes.'
+              : `There are no classes currently assigned to ${displayName} for the selected date range.`}
           </p>
+          {isOrgAdmin && (
+            <Link to="/ops/classes">
+              <Button variant="outline" size="sm" className="text-xs gap-1.5">
+                <Calendar className="size-3.5" />
+                <span>Go to Class Scheduling & Allotment</span>
+              </Button>
+            </Link>
+          )}
         </div>
       ) : viewMode === 'list' ? (
         /* TABLE / LIST VIEW */
