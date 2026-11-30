@@ -571,6 +571,8 @@ export const crmApi = {
     /** Alias for due_filter used by FollowUpsWorkspace tab names */
     view?: string;
     is_overdue?: boolean;
+    date_from?: string;
+    date_to?: string;
     search?: string;
   } | string): Promise<SalesFollowupTask[]> => {
     let qStr = '';
@@ -588,6 +590,8 @@ export const crmApi = {
       const dueFilterValue = params.due_filter || (params.view && params.view !== 'all' ? params.view : undefined);
       if (dueFilterValue) sp.append('due_filter', dueFilterValue);
       if (params.is_overdue !== undefined) sp.append('is_overdue', String(params.is_overdue));
+      if (params.date_from) sp.append('date_from', params.date_from);
+      if (params.date_to) sp.append('date_to', params.date_to);
       if (params.search) sp.append('search', params.search);
       const s = sp.toString();
       if (s) qStr = `?${s}`;

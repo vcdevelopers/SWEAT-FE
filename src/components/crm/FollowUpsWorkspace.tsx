@@ -87,7 +87,7 @@ export function FollowUpsWorkspace() {
         // ignore
       }
     }
-    return 'all';
+    return 'today';
   });
 
   const handleTabChange = React.useCallback((tabId: FollowUpTab) => {
@@ -95,7 +95,7 @@ export function FollowUpsWorkspace() {
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
-        if (tabId === 'all') {
+        if (tabId === 'today') {
           url.searchParams.delete('tab');
         } else {
           url.searchParams.set('tab', tabId);
@@ -115,7 +115,7 @@ export function FollowUpsWorkspace() {
         if (['all', 'today', 'overdue', 'high_priority', 'upcoming', 'completed'].includes(t)) {
           setActiveTabState(t as FollowUpTab);
         } else {
-          setActiveTabState('all');
+          setActiveTabState('today');
         }
       } catch {
         // ignore
@@ -128,6 +128,8 @@ export function FollowUpsWorkspace() {
   const [search, setSearch] = React.useState('');
   const { handleSearchChange } = useGlobalSearchSync(search, setSearch);
   const [selectedAgent, setSelectedAgent] = React.useState<string>('ALL');
+  const [dateFrom, setDateFrom] = React.useState<string>('');
+  const [dateTo, setDateTo] = React.useState<string>('');
 
   // Lead 360 modal state
   const [selectedLead, setSelectedLead] = React.useState<Lead | null>(null);
@@ -164,16 +166,20 @@ export function FollowUpsWorkspace() {
     refetch: refetchTasks,
     isFetching: isTasksFetching,
   } = useQuery({
-    queryKey: ['sales-followups', activeTab, selectedAgent],
+    queryKey: ['sales-followups', activeTab, selectedAgent, dateFrom, dateTo],
     queryFn: () => {
       // Explicit object — never assign undefined to optional props (exactOptionalPropertyTypes)
       const params: {
         view?: string;
         assigned_to_user_id?: string;
+        date_from?: string;
+        date_to?: string;
         search?: string;
       } = {};
       if (activeTab !== 'all') params.view = activeTab;
       if (selectedAgent !== 'ALL') params.assigned_to_user_id = selectedAgent;
+      if (dateFrom) params.date_from = dateFrom;
+      if (dateTo) params.date_to = dateTo;
       return crmApi.getFollowupTasks(params);
     },
   });
@@ -323,7 +329,7 @@ export function FollowUpsWorkspace() {
     });
   };
 
-  const hasActiveFilters = Boolean(search || selectedAgent !== 'ALL');
+  const hasActiveFilters = Boolean(search || selectedAgent !== 'ALL' || dateFrom || dateTo);
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
@@ -418,30 +424,83 @@ export function FollowUpsWorkspace() {
           />
         </div>
 
-        {/* VIEW TABS */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-muted/40 rounded-xl border border-border">
-          {[
-            { id: 'all', label: 'All Tasks' },
-            { id: 'today', label: "Due Today" },
-            { id: 'overdue', label: 'Overdue' },
-            { id: 'high_priority', label: 'High Priority' },
-            { id: 'upcoming', label: 'Upcoming' },
-            { id: 'completed', label: 'Completed' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => handleTabChange(t.id as FollowUpTab)}
-              className={cn(
-                'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
-                activeTab === t.id
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
+        {/* VIEW TABS + DATE RANGE */}
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 p-1.5 bg-muted/40 rounded-xl border border-border">
+          <div className="flex flex-wrap items-center gap-1">
+            {[
+              { id: 'all', label: 'All Tasks' },
+              { id: 'today', label: "Due Today" },
+              { id: 'overdue', label: 'Overdue' },
+              { id: 'high_priority', label: 'High Priority' },
+              { id: 'upcoming', label: 'Upcoming' },
+              { id: 'completed', label: 'Completed' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => handleTabChange(t.id as FollowUpTab)}
+                className={cn(
+                  'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap',
+                  activeTab === t.id
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 px-1 xl:px-0 xl:pr-1 shrink-0">
+            <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+              Date Range
+            </span>
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 flex-1 sm:flex-initial">
+              <Input
+                type="date"
+                aria-label="Follow-up from date"
+                value={dateFrom}
+                max={dateTo || undefined}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDateFrom(val);
+                  if (val && activeTab === 'today') {
+                    handleTabChange('all');
+                  }
+                }}
+                className="h-8 w-full sm:w-[152px] px-2.5 text-xs bg-background border-input"
+              />
+              <span className="text-xs text-muted-foreground shrink-0">to</span>
+              <Input
+                type="date"
+                aria-label="Follow-up to date"
+                value={dateTo}
+                min={dateFrom || undefined}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDateTo(val);
+                  if (val && activeTab === 'today') {
+                    handleTabChange('all');
+                  }
+                }}
+                className="h-8 w-full sm:w-[152px] px-2.5 text-xs bg-background border-input"
+              />
+            </div>
+            {(dateFrom || dateTo) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                }}
+                className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground shrink-0"
+              >
+                Clear
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* SEARCH & FILTER BAR */}
@@ -452,10 +511,12 @@ export function FollowUpsWorkspace() {
           onReset={() => {
             setSearch('');
             setSelectedAgent('ALL');
+            setDateFrom('');
+            setDateTo('');
           }}
           hasActiveFilters={hasActiveFilters}
           secondaryFilters={
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-[200px]">
               <span className="text-[11px] font-medium text-muted-foreground">Assigned Agent</span>
               <select
                 value={selectedAgent}
