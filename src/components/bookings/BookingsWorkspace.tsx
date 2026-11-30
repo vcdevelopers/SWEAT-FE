@@ -101,6 +101,7 @@ export const BookingsWorkspace: React.FC<BookingsWorkspaceProps> = ({
       case 'FRONT_DESK':
         return '🏢 Front Desk';
       case 'SALES_REP':
+      case 'SALES':
         return '💼 Sales Rep';
       case 'TRAINER':
         return '🏋️ Trainer';
@@ -1121,9 +1122,11 @@ export const BookingsWorkspace: React.FC<BookingsWorkspaceProps> = ({
                           {/* 5. Channel & Origin */}
                           <td className="px-4 py-3.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[11px] px-2 py-0.5 rounded font-medium bg-muted text-foreground border border-border">
-                                {formatBookingSourceBadge(booking.booking_source)}
-                              </span>
+                              {booking.booking_source && booking.booking_source.toUpperCase() !== 'TRIAL' && (
+                                <span className="text-[11px] px-2 py-0.5 rounded font-medium bg-muted text-foreground border border-border">
+                                  {formatBookingSourceBadge(booking.booking_source)}
+                                </span>
+                              )}
                               {booking.is_trial || booking.booking_source === 'TRIAL' || booking.booking_type === 'TRIAL' ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20">
                                   TRIAL
