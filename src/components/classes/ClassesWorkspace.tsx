@@ -279,12 +279,14 @@ export const ClassesWorkspace: React.FC = () => {
   const canCreate = can("ops.classes.create");
   const canEdit = can("ops.classes.edit");
   const canDelete = can("ops.classes.delete");
+  const canCheckIn = can("members.attendance.create");
   const isOrgAdmin = isOrganizationAdmin(user);
   const canCancel = can("ops.classes.cancel") || isOrgAdmin || canEdit;
   const isTrainer = isTrainerUser(user);
   const canViewClasses = can("ops.classes.view") || isOrgAdmin;
   const isAuthorized =
-    !isTrainer &&
+    // Org-Trainer accounts (view-only) see the full Sessions list like admin;
+    // edit/setup/rules stay gated by their (absent) create/edit permissions.
     (canViewClasses ||
       isOrgAdmin ||
       canCreate ||
@@ -300,7 +302,9 @@ export const ClassesWorkspace: React.FC = () => {
 
   const [primaryTab, setPrimaryTab] = useState<PrimaryTab>("sessions");
   const [setupSubTab, setSetupSubTab] = useState<SetupSubTab>("templates");
-  const [showTrainerCheckins, setShowTrainerCheckins] = useState<boolean>(isTrainerRole);
+  // Default to the full sessions list for everyone (incl. Org-Trainers who now see all classes);
+  // the Trainer Attendance (assigned-only) view stays available via the toggle.
+  const [showTrainerCheckins, setShowTrainerCheckins] = useState<boolean>(false);
   const [showContentStudio, setShowContentStudio] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"list" | "cards">("list");
   const [dateFilterMode, setDateFilterMode] = useState<
@@ -2998,6 +3002,8 @@ export const ClassesWorkspace: React.FC = () => {
             <span>Sessions ({totalSessionsCount})</span>
           </button>
 
+          {(canCreate || canEdit || isOrgAdmin) && (
+            <>
           <button
             type="button"
             onClick={() => {
@@ -3038,6 +3044,8 @@ export const ClassesWorkspace: React.FC = () => {
             <RotateCw className="size-3.5" />
             <span>Recurring Rules ({totalRulesCount})</span>
           </button>
+            </>
+          )}
         </div>
 
         {/* Class Type Quick Filter Bar (Pilates vs Bootcamp differentiation) */}
@@ -4636,7 +4644,7 @@ export const ClassesWorkspace: React.FC = () => {
                                   </Button>
                                 )}
 
-                                {canEdit && (
+                                {(canEdit || canCheckIn) && (
                                   <Button
                                     size="sm"
                                     variant="outline"
