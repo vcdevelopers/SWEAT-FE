@@ -245,6 +245,7 @@ export interface AssessmentListParams {
   page?: number;
   page_size?: number;
   search?: string;
+  user_profile_id?: string;
   bucket?: 'needs_review' | 'in_progress' | 'approved';
   status?: string;
   scan_status?: string;
@@ -337,9 +338,16 @@ export interface AssessmentSession {
   id: string;
   pairing_code: string;
   status: 'DRAFT' | 'TESTING' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'DEFERRED' | 'CANCELLED';
+  user_profile_id?: string | null;
   member_name: string;
   member_phone: string;
   masked_phone?: string;
+  consent_image_generation?: boolean;
+  measured_height_cm?: number | null;
+  measured_weight_kg?: number | null;
+  waist_circumference_cm?: number | null;
+  resting_heart_rate_bpm?: number | null;
+  resting_blood_pressure?: string | null;
   branch?: string | {
     id: string;
     name: string;
@@ -502,9 +510,36 @@ export const resolveMediaUrl = (url?: string | null): string => {
   return url;
 };
 
+export interface RegisteredAssessmentLead {
+  lead_id: string;
+  name: string;
+  phone: string;
+  email: string;
+  gender: string;
+  date_of_birth: string | null;
+  branch_id: string | null;
+  current_status: string;
+  converted_user_profile_id: string | null;
+}
+
 export const assessmentApi = {
+  async registerLead(payload: {
+    full_name: string;
+    phone: string;
+    email?: string;
+    gender?: string;
+    date_of_birth?: string;
+    branch_id?: string;
+    fitness_goal?: string;
+    notes?: string;
+  }): Promise<RegisteredAssessmentLead> {
+    const res = await api.post<RegisteredAssessmentLead>('/tenant/assessments/register-lead/', payload);
+    return res.data;
+  },
+
   async startAssessment(payload: {
     user_profile_id?: string;
+    lead_id?: string;
     member_date_of_birth?: string;
     member_sex?: string;
     member_name?: string;
@@ -577,6 +612,7 @@ export const assessmentApi = {
       consent_ai_analysis?: boolean;
       consent_secondary_use?: boolean;
       consent_notice_version?: string;
+      consent_image_generation?: boolean;
       member_acknowledged_at?: string;
     }>
   ): Promise<AssessmentSession> {
@@ -623,11 +659,17 @@ export const assessmentApi = {
       if (value !== undefined && value !== null && value !== '') query.append(key, String(value));
     });
     const qs = query.toString();
-    const res = await api.get<AssessmentListResponse>(`/tenant/assessments/${qs ? `?${qs}` : ''}`);
-    const data = res.data as any;
+    const res = await api.get<AssessmentListResponse | AssessmentListRow[]>(`/tenant/assessments/${qs ? `?${qs}` : ''}`);
+    const data = res.data;
     // Tolerate an unpaginated array, so the UI does not depend on pagination being on.
     if (Array.isArray(data)) return { count: data.length, results: data };
-    return { count: data?.count ?? 0, results: data?.results ?? [], summary: data?.summary, next: data?.next, previous: data?.previous };
+    return {
+      count: data?.count ?? 0,
+      results: data?.results ?? [],
+      ...(data?.summary !== undefined ? { summary: data.summary } : {}),
+      ...(data?.next !== undefined ? { next: data.next } : {}),
+      ...(data?.previous !== undefined ? { previous: data.previous } : {}),
+    };
   },
 
   /**
@@ -678,7 +720,7 @@ export const assessmentApi = {
   async getTestProgressions(params?: { user_profile_id?: string }): Promise<TestProgressionRecord[]> {
     const query = params?.user_profile_id ? `?user_profile_id=${encodeURIComponent(params.user_profile_id)}` : '';
     const res = await api.get<TestProgressionRecord[] | { results?: TestProgressionRecord[] }>(`/tenant/assessment-progressions/${query}`);
-    const data = res.data as any;
+    const data = res.data;
     if (Array.isArray(data)) return data;
     if (data && Array.isArray(data.results)) return data.results;
     return [];

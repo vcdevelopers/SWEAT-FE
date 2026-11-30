@@ -34,6 +34,75 @@ const normalizeSex = (gender?: string | null): string => {
   return 'UNDISCLOSED';
 };
 
+type ApiErrorShape = {
+  data?: Record<string, unknown> & { error?: string; detail?: string };
+  response?: { data?: Record<string, unknown> & { error?: string; detail?: string } };
+};
+
+const extractApiError = (err: unknown, fallback: string): string => {
+  const e = err as ApiErrorShape | null | undefined;
+  const d = e?.data ?? e?.response?.data;
+  if (d?.error && typeof d.error === 'string') return d.error;
+  if (d?.detail && typeof d.detail === 'string') return d.detail;
+  if (d && typeof d === 'object') {
+    const joined = Object.entries(d)
+      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(' ') : String(v)}`)
+      .join(' | ');
+    if (joined) return joined;
+  }
+  return fallback;
+};
+
+interface AssessmentDraft {
+  currentStep?: AssessmentStep;
+  activeSession?: AssessmentSession | null;
+  selectedMember?: SelectedMember | null;
+  manualEntry?: boolean;
+  leadId?: string | null;
+  manualEmail?: string;
+  manualGender?: string;
+  manualDob?: string;
+  memberName?: string;
+  memberPhone?: string;
+  assessmentType?: string;
+  trainingExperience?: string;
+  activityLevel?: string;
+  preferredStyle?: string;
+  userNotes?: string;
+  screeningAnswers?: HealthScreeningData;
+  screeningOutcome?: string;
+  screeningCoachNotes?: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  waistCm?: number | null;
+  restingHr?: number | null;
+  restingBp?: string;
+  provenance?: Record<string, ProvenanceTag>;
+  functionalTests?: FunctionalTestsPayload;
+  symptoms?: Record<string, SymptomRecord>;
+  targetGoal?: string;
+  customGoalOutcome?: string;
+  durationWeeks?: number;
+  weeklyFrequency?: number;
+  perceivedBarrier?: string;
+  confidenceScore?: number;
+  consentBody?: boolean;
+  consentPhotos?: boolean;
+  consentAi?: boolean;
+  consentSecondary?: boolean;
+  consentImageGeneration?: boolean;
+  memberAcknowledged?: boolean;
+  memberAcknowledgementName?: string;
+  coachSignOffName?: string;
+  agreedFirstMilestone?: string;
+  goalReviewDate?: string;
+  coachStrengths?: string;
+  coachAreasToDevelop?: string;
+  workoutPrescription?: string;
+  dietPrescription?: string;
+  reassessmentWeeks?: number;
+}
+
 interface AssessmentStudioWorkspaceProps {
   /** When set, open and continue this existing backend assessment instead of starting a new one. */
   resumeId?: string | null;
@@ -56,12 +125,20 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
   // takes. Manual entry stays available for a walk-in who is not in the system.
   const [selectedMember, setSelectedMember] = useState<SelectedMember | null>(null);
   const [manualEntry, setManualEntry] = useState(false);
+  const [leadId, setLeadId] = useState<string | null>(null);
+  const [manualEmail, setManualEmail] = useState('');
+  const [manualGender, setManualGender] = useState('');
+  const [manualDob, setManualDob] = useState('');
 
   const handleSelectMember = (member: SelectedMember | null) => {
     setSelectedMember(member);
     if (member) {
       setMemberName(member.name);
       setMemberPhone(member.phone || '');
+      setLeadId(null);
+    }
+    if (!activeSession?.id) {
+      setAssessmentType('INITIAL');
     }
   };
   const [activeSession, setActiveSession] = useState<AssessmentSession | null>(null);
@@ -70,6 +147,30 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
   const [memberName, setMemberName] = useState('');
   const [memberPhone, setMemberPhone] = useState('+91');
   const [assessmentType, setAssessmentType] = useState('INITIAL');
+
+  const { data: initialCheckData, isFetching: checkingInitialBaseline } = useQuery({
+    queryKey: ['assessment-initial-check', selectedMember?.user_profile_id],
+    queryFn: () =>
+      assessmentApi.listAssessments({
+        user_profile_id: selectedMember!.user_profile_id,
+        assessment_type: 'INITIAL',
+        status: 'APPROVED',
+        page_size: 1,
+      }),
+    enabled: Boolean(selectedMember?.user_profile_id && !manualEntry && !activeSession?.id),
+  });
+
+  const hasCompletedInitialBaseline =
+    !manualEntry &&
+    !activeSession?.id &&
+    Boolean(selectedMember?.user_profile_id) &&
+    (initialCheckData?.count ?? initialCheckData?.results?.length ?? 0) > 0;
+
+  useEffect(() => {
+    if (hasCompletedInitialBaseline && assessmentType === 'INITIAL') {
+      setAssessmentType('REASSESSMENT');
+    }
+  }, [hasCompletedInitialBaseline, assessmentType]);
   const [trainingExperience, setTrainingExperience] = useState('BEGINNER');
   const [activityLevel, setActivityLevel] = useState('MODERATELY_ACTIVE');
   const [preferredStyle, setPreferredStyle] = useState('PILATES');
@@ -128,7 +229,7 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
         ...overrides,
       };
       assessmentApi
-        .updateAssessment(activeSession.id, payload as any)
+        .updateAssessment(activeSession.id, payload)
         .then((fresh) => setActiveSession(fresh))
         .catch(() => toast.error('Could not save the consent change.'));
     },
@@ -163,7 +264,7 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
           member_confidence_score: confidenceScore,
           ...extra,
         };
-        const fresh = await assessmentApi.updateAssessment(activeSession.id, payload as any);
+        const fresh = await assessmentApi.updateAssessment(activeSession.id, payload);
         setActiveSession(fresh);
         return fresh;
       } catch (err) {
@@ -207,14 +308,47 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     }
   }, [currentStep, activeSession?.id, activeSession?.capability_matrix, functionalTests, syncAssessmentToServer]);
 
+  const registerLeadMutation = useMutation({
+    mutationFn: () =>
+      assessmentApi.registerLead({
+        full_name: memberName.trim(),
+        phone: memberPhone.trim(),
+        ...(manualEmail.trim() ? { email: manualEmail.trim() } : {}),
+        ...(manualGender ? { gender: manualGender } : {}),
+        ...(manualDob ? { date_of_birth: manualDob } : {}),
+        ...(userNotes.trim() ? { notes: userNotes.trim() } : {}),
+      }),
+    onSuccess: (lead) => {
+      setLeadId(lead.lead_id);
+      if (lead.converted_user_profile_id) {
+        setSelectedMember({
+          user_profile_id: lead.converted_user_profile_id,
+          name: lead.name,
+          phone: lead.phone,
+          ...(lead.branch_id ? { branch_id: lead.branch_id } : {}),
+          ...(lead.date_of_birth ? { date_of_birth: lead.date_of_birth } : {}),
+          ...(lead.gender ? { gender: lead.gender } : {}),
+        });
+        setManualEntry(false);
+      }
+      queryClient.invalidateQueries({ queryKey: ['leads'] });
+      toast.success('Lead created in CRM.');
+      setCurrentStep('safety_gate');
+    },
+    onError: (err: unknown) => {
+      toast.error(extractApiError(err, 'Could not register lead. Please check name and phone.'));
+    },
+  });
+
   const startSessionMutation = useMutation({
     mutationFn: () => assessmentApi.startAssessment({
       member_name: selectedMember?.name || memberName,
       member_phone: selectedMember?.phone || memberPhone,
       ...(selectedMember?.user_profile_id ? { user_profile_id: selectedMember.user_profile_id } : {}),
+      ...(leadId ? { lead_id: leadId } : {}),
       ...(selectedMember?.branch_id ? { branch_id: selectedMember.branch_id } : {}),
-      ...(selectedMember?.date_of_birth ? { member_date_of_birth: selectedMember.date_of_birth } : {}),
-      ...(selectedMember?.gender ? { member_sex: normalizeSex(selectedMember.gender) } : {}),
+      ...((selectedMember?.date_of_birth || manualDob) ? { member_date_of_birth: selectedMember?.date_of_birth || manualDob } : {}),
+      ...((selectedMember?.gender || manualGender) ? { member_sex: normalizeSex(selectedMember?.gender || manualGender) } : {}),
       assessment_type: assessmentType,
       training_experience: trainingExperience, current_activity_level: activityLevel,
       preferred_training_style: preferredStyle, target_goal: targetGoal, stated_goal_outcome: customGoalOutcome,
@@ -238,17 +372,8 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
         setCurrentStep('vitals');
       }
     },
-    onError: (err: any) => {
-      const msg =
-        err?.data?.error ||
-        err?.data?.detail ||
-        (typeof err?.data === 'object'
-          ? Object.entries(err.data)
-              .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(' ') : v}`)
-              .join(' | ')
-          : null) ||
-        'Failed to initialize assessment session.';
-      toast.error(msg);
+    onError: (err: unknown) => {
+      toast.error(extractApiError(err, 'Failed to initialize assessment session.'));
     },
   });
 
@@ -273,24 +398,20 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
       toast.success('Assessment approved. Studio TV display unlocked.');
       setCurrentStep('tv_display');
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       // Surface the server's real reason. Admin, trainer and staff are all allowed to approve
       // (only members are blocked), so a blanket "staff role required" was misleading and hid
       // the actual cause (usually a missing required field).
-      const d = err?.data ?? err?.response?.data;
-      let msg: string | undefined = d?.error || d?.detail;
-      if (!msg && d && typeof d === 'object') {
-        const first = Object.values(d).flat().find((v) => typeof v === 'string');
-        if (typeof first === 'string') msg = first;
-      }
-      toast.error(msg || 'Approval failed. Please check the required fields and try again.');
+      toast.error(extractApiError(err, 'Approval failed. Please check the required fields and try again.'));
     },
   });
 
   const resetAll = () => {
     clearAssessmentDraft();
     setResumableDraft(null);
-    setActiveSession(null); setCurrentStep('intake'); setMemberName(''); setMemberPhone('+91');
+    setActiveSession(null); setCurrentStep('intake'); setSelectedMember(null); setManualEntry(false);
+    setLeadId(null); setManualEmail(''); setManualGender(''); setManualDob('');
+    setMemberName(''); setMemberPhone('+91');
     setHeightCm(null); setWeightKg(null); setWaistCm(null); setRestingHr(null); setRestingBp('');
     setFunctionalTests({}); setSymptoms({}); setConsentBody(false); setConsentPhotos(false);
     setConsentAi(false); setConsentSecondary(false);
@@ -300,13 +421,17 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
   // "New Assessment" would show the last member's data. A remount cannot tell "new" from
   // "returned after a refresh", so we always ask rather than guess.
   const [draftHydrated, setDraftHydrated] = useState(false);
-  const [resumableDraft, setResumableDraft] = useState<any | null>(null);
+  const [resumableDraft, setResumableDraft] = useState<AssessmentDraft | null>(null);
 
-  const applyDraft = (d: any) => {
+  const applyDraft = (d: AssessmentDraft) => {
         if (d.currentStep) setCurrentStep(d.currentStep);
         if (d.activeSession) setActiveSession(d.activeSession);
         if (d.selectedMember) setSelectedMember(d.selectedMember);
         if (d.manualEntry != null) setManualEntry(d.manualEntry);
+        if (d.leadId != null) setLeadId(d.leadId);
+        if (d.manualEmail != null) setManualEmail(d.manualEmail);
+        if (d.manualGender != null) setManualGender(d.manualGender);
+        if (d.manualDob != null) setManualDob(d.manualDob);
         if (d.memberName != null) setMemberName(d.memberName);
         if (d.memberPhone != null) setMemberPhone(d.memberPhone);
         if (d.assessmentType) setAssessmentType(d.assessmentType);
@@ -366,7 +491,7 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
   const [resumeApplied, setResumeApplied] = useState(false);
   useEffect(() => {
     if (!resumeId || !resumeData || resumeApplied) return;
-    const a = resumeData as any;
+    const a = resumeData;
     setActiveSession(a);
     if (a.member_name) setMemberName(a.member_name);
     if (a.member_phone) setMemberPhone(a.member_phone);
@@ -423,7 +548,8 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     if (!draftHydrated || resumableDraft) return;
     try {
       localStorage.setItem(ASSESSMENT_DRAFT_KEY, JSON.stringify({
-        currentStep, activeSession, selectedMember, manualEntry, memberName, memberPhone,
+        currentStep, activeSession, selectedMember, manualEntry, leadId, manualEmail, manualGender, manualDob,
+        memberName, memberPhone,
         assessmentType, trainingExperience, activityLevel, preferredStyle, userNotes,
         screeningAnswers, screeningOutcome, screeningCoachNotes,
         heightCm, weightKg, waistCm, restingHr, restingBp, provenance,
@@ -512,10 +638,24 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
             selectedMember={selectedMember} onSelectMember={handleSelectMember}
             manualEntry={manualEntry} setManualEntry={setManualEntry}
             memberName={memberName} setMemberName={setMemberName} memberPhone={memberPhone} setMemberPhone={setMemberPhone}
-            assessmentType={assessmentType} setAssessmentType={setAssessmentType} trainingExperience={trainingExperience}
+            manualEmail={manualEmail} setManualEmail={setManualEmail}
+            manualGender={manualGender} setManualGender={setManualGender}
+            manualDob={manualDob} setManualDob={setManualDob}
+            leadId={leadId}
+            isSubmittingLead={registerLeadMutation.isPending}
+            assessmentType={assessmentType} setAssessmentType={setAssessmentType}
+            hasCompletedInitialBaseline={hasCompletedInitialBaseline}
+            checkingInitialBaseline={checkingInitialBaseline && Boolean(selectedMember?.user_profile_id && !manualEntry && !activeSession?.id)}
+            trainingExperience={trainingExperience}
             setTrainingExperience={setTrainingExperience} activityLevel={activityLevel} setActivityLevel={setActivityLevel}
             preferredStyle={preferredStyle} setPreferredStyle={setPreferredStyle} userNotes={userNotes} setUserNotes={setUserNotes}
-            onNext={() => setCurrentStep('safety_gate')}
+            onNext={() => {
+              if (manualEntry && !leadId && !activeSession?.id) {
+                registerLeadMutation.mutate();
+              } else {
+                setCurrentStep('safety_gate');
+              }
+            }}
           />
         )}
         {currentStep === 'safety_gate' && (

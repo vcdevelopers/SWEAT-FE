@@ -26,14 +26,34 @@ export interface SelectedMember {
   gender?: string;
 }
 
+interface MemberSearchRow {
+  id: string;
+  name?: string;
+  first_name?: string;
+  last_name?: string;
+  phone?: string;
+  member_number?: string;
+  home_branch_id?: string;
+  home_branch?: string;
+  date_of_birth?: string;
+  gender?: string;
+}
+
 interface MemberPickerProps {
   value: SelectedMember | null;
   onSelect: (member: SelectedMember | null) => void;
-  /** Manual entry, used when the person is not in the directory. */
+  /** Manual entry, used when the person is not in the directory (creates a Lead). */
   manualName: string;
   setManualName: (v: string) => void;
   manualPhone: string;
   setManualPhone: (v: string) => void;
+  manualEmail?: string | undefined;
+  setManualEmail?: ((v: string) => void) | undefined;
+  manualGender?: string | undefined;
+  setManualGender?: ((v: string) => void) | undefined;
+  manualDob?: string | undefined;
+  setManualDob?: ((v: string) => void) | undefined;
+  leadId?: string | null | undefined;
   manualMode: boolean;
   setManualMode: (v: boolean) => void;
 }
@@ -45,6 +65,13 @@ export const MemberPicker: React.FC<MemberPickerProps> = ({
   setManualName,
   manualPhone,
   setManualPhone,
+  manualEmail = '',
+  setManualEmail,
+  manualGender = '',
+  setManualGender,
+  manualDob = '',
+  setManualDob,
+  leadId = null,
   manualMode,
   setManualMode,
 }) => {
@@ -74,17 +101,17 @@ export const MemberPicker: React.FC<MemberPickerProps> = ({
     placeholderData: (previous) => previous,
   });
 
-  const results = useMemo(() => (data?.results || []) as any[], [data]);
+  const results = useMemo(() => (data?.results || []) as MemberSearchRow[], [data]);
 
-  const choose = (row: any) => {
+  const choose = (row: MemberSearchRow) => {
     onSelect({
       user_profile_id: row.id,
       name: row.name || `${row.first_name || ''} ${row.last_name || ''}`.trim(),
       phone: row.phone || '',
-      member_number: row.member_number,
-      branch_id: row.home_branch_id,
-      date_of_birth: row.date_of_birth,
-      gender: row.gender,
+      ...(row.member_number !== undefined ? { member_number: row.member_number } : {}),
+      ...(row.home_branch_id !== undefined ? { branch_id: row.home_branch_id } : {}),
+      ...(row.date_of_birth !== undefined ? { date_of_birth: row.date_of_birth } : {}),
+      ...(row.gender !== undefined ? { gender: row.gender } : {}),
     });
     setOpen(false);
     setQuery('');
@@ -92,11 +119,18 @@ export const MemberPicker: React.FC<MemberPickerProps> = ({
 
   if (manualMode) {
     return (
-      <div className="sm:col-span-2 space-y-3">
+      <div className="sm:col-span-2 space-y-3 rounded-lg border border-border bg-card/50 p-3.5">
         <div className="flex items-center justify-between">
-          <label className="block text-xs font-medium text-muted-foreground">
-            Full name <span className="text-destructive">*</span>
-          </label>
+          <div className="flex items-center gap-2">
+            <label className="block text-xs font-semibold text-foreground">
+              New Lead Details <span className="text-destructive">*</span>
+            </label>
+            {leadId && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                Lead saved
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setManualMode(false)}
@@ -106,21 +140,77 @@ export const MemberPicker: React.FC<MemberPickerProps> = ({
           </button>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input
-            value={manualName}
-            onChange={(e) => setManualName(e.target.value)}
-            placeholder="e.g. Priya Sharma"
-            className="w-full h-10 rounded-lg bg-muted border border-border px-3 text-xs text-foreground"
-          />
-          <input
-            value={manualPhone}
-            onChange={(e) => setManualPhone(e.target.value)}
-            placeholder="+91"
-            className="w-full h-10 rounded-lg bg-muted border border-border px-3 text-xs text-foreground"
-          />
+          <div>
+            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+              Full name <span className="text-destructive">*</span>
+            </label>
+            <input
+              value={manualName}
+              onChange={(e) => setManualName(e.target.value)}
+              placeholder="e.g. Priya Sharma"
+              className="w-full h-10 rounded-lg bg-muted border border-border px-3 text-xs text-foreground"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+              Phone <span className="text-destructive">*</span>
+            </label>
+            <input
+              value={manualPhone}
+              onChange={(e) => setManualPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="w-full h-10 rounded-lg bg-muted border border-border px-3 text-xs text-foreground"
+            />
+          </div>
+          {setManualEmail && (
+            <div>
+              <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                Email (optional)
+              </label>
+              <input
+                type="email"
+                value={manualEmail}
+                onChange={(e) => setManualEmail(e.target.value)}
+                placeholder="priya@example.com"
+                className="w-full h-10 rounded-lg bg-muted border border-border px-3 text-xs text-foreground"
+              />
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            {setManualGender && (
+              <div>
+                <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                  Gender
+                </label>
+                <select
+                  value={manualGender}
+                  onChange={(e) => setManualGender(e.target.value)}
+                  className="w-full h-10 rounded-lg bg-muted border border-border px-2.5 text-xs text-foreground"
+                >
+                  <option value="">Select</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="MALE">Male</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+            )}
+            {setManualDob && (
+              <div>
+                <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                  Date of birth
+                </label>
+                <input
+                  type="date"
+                  value={manualDob}
+                  onChange={(e) => setManualDob(e.target.value)}
+                  className="w-full h-10 rounded-lg bg-muted border border-border px-2.5 text-xs text-foreground"
+                />
+              </div>
+            )}
+          </div>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Not linked to a member record, so there will be nothing to compare against at reassessment.
+          Not in the directory yet — continuing will create a Lead in the CRM and link this assessment to them. They can be converted to a Member later from the Leads panel.
         </p>
       </div>
     );
@@ -192,7 +282,7 @@ export const MemberPicker: React.FC<MemberPickerProps> = ({
                   )}
                 </div>
               ) : (
-                results.map((row: any) => (
+                results.map((row: MemberSearchRow) => (
                   <button
                     key={row.id}
                     type="button"
