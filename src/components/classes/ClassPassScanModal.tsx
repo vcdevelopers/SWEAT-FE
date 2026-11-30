@@ -165,16 +165,35 @@ export const ClassPassScanModal: React.FC<Props> = ({
       const inst = scannerRef.current;
       scannerRef.current = null;
       if (inst) {
-        inst
-          .stop()
-          .then(() => inst?.clear())
-          .catch(() => {
+        // html5-qrcode's stop() THROWS SYNCHRONOUSLY ("Cannot stop, scanner is not
+        // running or paused") when the camera never started (e.g. permission denied).
+        // Wrap it so a cleanup can never crash the Classes route.
+        try {
+          const stopResult: any = inst.stop();
+          if (stopResult && typeof stopResult.then === "function") {
+            stopResult
+              .then(() => inst?.clear())
+              .catch(() => {
+                try {
+                  inst?.clear();
+                } catch {
+                  /* noop */
+                }
+              });
+          } else {
             try {
               inst?.clear();
             } catch {
               /* noop */
             }
-          });
+          }
+        } catch {
+          try {
+            inst?.clear();
+          } catch {
+            /* noop */
+          }
+        }
       }
     };
   }, [open, mode, submitToken]);
