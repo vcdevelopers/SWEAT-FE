@@ -137,9 +137,13 @@ export interface Order {
   lead_name?: string;
   user_profile?: string;
   member_name?: string;
+  customer_phone?: string;
+  customer_email?: string;
+  member_number?: string;
   branch: string;
   branch_name?: string;
   sold_by_user?: string;
+  sold_by_name?: string;
   order_type: OrderType;
   status: OrderStatus;
   subtotal: string | number;
@@ -152,12 +156,20 @@ export interface Order {
   paid_amount?: string;
   outstanding_balance?: string;
   item_summary?: string;
+  program_name?: string;
   notes?: string;
   items?: OrderItem[];
   payments?: PaymentTransaction[];
   invoices?: MemberInvoice[];
   created_at?: string;
   updated_at?: string;
+}
+
+export interface PaginatedOrdersResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: Order[];
 }
 
 export interface PaymentLink {

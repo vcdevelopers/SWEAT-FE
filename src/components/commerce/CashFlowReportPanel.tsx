@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   TrendingUp,
   RotateCcw,
@@ -21,10 +22,13 @@ import {
   X,
   Check,
   Search,
+  ChevronRight,
+  Download,
 } from "lucide-react";
-import { commerceApi } from "@/api/endpoints/commerceApi";
+import { commerceApi, triggerBlobDownload } from "@/api/endpoints/commerceApi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OutstandingDuesModal } from "./OutstandingDuesModal";
 
 function formatINRFull(value: string | number | undefined | null): string {
   const num = typeof value === "number" ? value : parseFloat(String(value || "0"));
@@ -216,6 +220,30 @@ export const CashFlowReportPanel: React.FC<{
   const [selectedPackages, setSelectedPackages] = useState<string[]>([]);
   const [selectedSalesUsers, setSelectedSalesUsers] = useState<string[]>([]);
   const [selectedTrainers, setSelectedTrainers] = useState<string[]>([]);
+  const [duesModalOpen, setDuesModalOpen] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const handleExportRevenueExcel = async () => {
+    try {
+      setIsExportingExcel(true);
+      const blob = await commerceApi.exportRevenueExcel({
+        branch_ids: selectedBranches,
+        program_ids: selectedPrograms,
+        package_ids: selectedPackages,
+        sales_user_ids: selectedSalesUsers,
+        trainer_ids: selectedTrainers,
+        ...(dateFrom ? { date_from: dateFrom } : {}),
+        ...(dateTo ? { date_to: dateTo } : {}),
+      });
+      const dateTag = new Date().toISOString().slice(0, 10);
+      triggerBlobDownload(blob, `sweat_revenue_analytics_${dateTag}.xlsx`);
+      toast.success("Revenue Analytics exported to Excel");
+    } catch {
+      toast.error("Failed to export Revenue Analytics");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   useEffect(() => {
     onFiltersChange?.({
@@ -459,6 +487,16 @@ export const CashFlowReportPanel: React.FC<{
               size="sm"
               variant="outline"
               className="h-8 px-3 text-xs gap-1.5"
+              onClick={handleExportRevenueExcel}
+              disabled={isExportingExcel || loadingSummary}
+            >
+              <Download className="size-3.5" />
+              <span>{isExportingExcel ? "Exporting..." : "Export Excel"}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 px-3 text-xs gap-1.5"
               onClick={() => {
                 refetchSummary();
                 if (subTab === "cash_ledger") refetchCash();
@@ -661,8 +699,12 @@ export const CashFlowReportPanel: React.FC<{
         </div>
 
         {/* Card 6: Pending / Outstanding Dues */}
-        <div className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setDuesModalOpen(true)}
+          className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-xs flex flex-col justify-between text-left transition-colors hover:border-amber-500/60 hover:bg-amber-500/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer group"
+        >
+          <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
               Pending / Outstanding Dues
             </span>
@@ -670,15 +712,20 @@ export const CashFlowReportPanel: React.FC<{
               <Clock className="size-4" />
             </span>
           </div>
-          <div className="mt-2 min-w-0">
+          <div className="mt-2 min-w-0 w-full">
             <div className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums truncate">
               {loadingSummary ? "..." : formatINRCompact(outstandingAmount)}
             </div>
-            <div className="text-xs text-muted-foreground mt-1 truncate tabular-nums">
-              {formatINRFull(outstandingAmount)} · {pendingOrders.toLocaleString("en-IN")} unpaid/partial orders
+            <div className="text-xs text-muted-foreground mt-1 flex items-center justify-between gap-2 tabular-nums">
+              <span className="truncate">
+                {formatINRFull(outstandingAmount)} · {pendingOrders.toLocaleString("en-IN")} unpaid/partial orders
+              </span>
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400 shrink-0 group-hover:underline">
+                View <ChevronRight className="size-3" />
+              </span>
             </div>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* 3. TAB 1: CASH FLOW & PAYMENT MODES + MONTHLY STATEMENT */}
@@ -1264,6 +1311,22 @@ export const CashFlowReportPanel: React.FC<{
           </div>
         </div>
       )}
+
+      <OutstandingDuesModal
+        open={duesModalOpen}
+        onOpenChange={setDuesModalOpen}
+        filters={{
+          dateFrom,
+          dateTo,
+          branchIds: selectedBranches,
+          programIds: selectedPrograms,
+          packageIds: selectedPackages,
+          salesUserIds: selectedSalesUsers,
+          trainerIds: selectedTrainers,
+        }}
+        totalOutstandingAmount={outstandingAmount}
+        totalPendingOrders={pendingOrders}
+      />
     </div>
   );
 };
