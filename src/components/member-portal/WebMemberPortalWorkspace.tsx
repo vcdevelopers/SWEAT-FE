@@ -3422,6 +3422,7 @@ function WebMemberPortalWorkspaceInner() {
   // 6.3 Schedule Filters & Debounce Refs
   // --------------------------------------------------------------------------
   const [selectedDate, setSelectedDate] = React.useState<Date>(new Date());
+  const [advanceBookingDays, setAdvanceBookingDays] = React.useState<number>(7);
   const [selectedBranchId, setSelectedBranchId] = React.useState<string>("");
   const hasUserManuallySelectedBranchRef = React.useRef<boolean>(false);
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
@@ -4579,15 +4580,16 @@ function WebMemberPortalWorkspaceInner() {
     }
   };
 
-  // Date Pills for 7-day schedule selector
-  const next7Days = React.useMemo(() => {
-    const list = [];
+  // Date Pills for dynamic advance-booking schedule selector (driven by backend advance_booking_days_max)
+  const scheduleDays = React.useMemo(() => {
+    const list: Date[] = [];
     const today = new Date();
-    for (let i = 0; i < 7; i++) {
+    const totalDays = Math.max(1, advanceBookingDays + 1);
+    for (let i = 0; i < totalDays; i++) {
       list.push(addDays(today, i));
     }
     return list;
-  }, []);
+  }, [advanceBookingDays]);
 
   // Authoritative Class Categories for filter bar (strictly deduplicated by name and derived from available schedule slots)
   const displayCategories = React.useMemo(() => {
@@ -4633,6 +4635,12 @@ function WebMemberPortalWorkspaceInner() {
 
       if (res.data) {
         const raw = res.data as any;
+        if (raw.advance_booking_days_max != null) {
+          const parsedAdvDays = Number(raw.advance_booking_days_max);
+          if (Number.isFinite(parsedAdvDays) && parsedAdvDays > 0) {
+            setAdvanceBookingDays(parsedAdvDays);
+          }
+        }
         if (raw.branch_id && !hasUserManuallySelectedBranchRef.current && (!selectedBranchId || selectedBranchId === "all")) {
           setSelectedBranchId(raw.branch_id);
         }
@@ -5647,9 +5655,16 @@ function WebMemberPortalWorkspaceInner() {
               </div>
             </div>
 
-            {/* 7-Day Date Selector Bar */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-              {next7Days.map((d) => {
+            {/* Dynamic Advance Booking Date Selector Bar */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
+                <span>Select a date to view classes</span>
+                <span className="font-medium text-foreground/80">
+                  Booking window: up to {advanceBookingDays} days ahead
+                </span>
+              </div>
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+                {scheduleDays.map((d) => {
                 const isSelected = isSameDay(d, selectedDate);
                 const isToday = isSameDay(d, new Date());
                 return (
@@ -5674,6 +5689,7 @@ function WebMemberPortalWorkspaceInner() {
                   </button>
                 );
               })}
+              </div>
             </div>
 
             {/* Purchased Program Filter Bar / Indicator */}
