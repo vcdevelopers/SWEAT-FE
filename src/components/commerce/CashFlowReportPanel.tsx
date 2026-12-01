@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   TrendingUp,
   RotateCcw,
@@ -21,10 +22,15 @@ import {
   X,
   Check,
   Search,
+  ChevronRight,
+  Download,
 } from "lucide-react";
-import { commerceApi } from "@/api/endpoints/commerceApi";
+import { commerceApi, triggerBlobDownload } from "@/api/endpoints/commerceApi";
+import type { RevenueKpiKey } from "@/types/commerce";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KpiDrilldownModal } from "./KpiDrilldownModal";
+import { RevenueKpiGrid } from "./RevenueKpiGrid";
 
 function formatINRFull(value: string | number | undefined | null): string {
   const num = typeof value === "number" ? value : parseFloat(String(value || "0"));
@@ -216,6 +222,30 @@ export const CashFlowReportPanel: React.FC<{
   const [selectedPackages, setSelectedPackages] = useState<string[]>([]);
   const [selectedSalesUsers, setSelectedSalesUsers] = useState<string[]>([]);
   const [selectedTrainers, setSelectedTrainers] = useState<string[]>([]);
+  const [activeKpi, setActiveKpi] = useState<RevenueKpiKey | null>(null);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const handleExportRevenueExcel = async () => {
+    try {
+      setIsExportingExcel(true);
+      const blob = await commerceApi.exportRevenueExcel({
+        branch_ids: selectedBranches,
+        program_ids: selectedPrograms,
+        package_ids: selectedPackages,
+        sales_user_ids: selectedSalesUsers,
+        trainer_ids: selectedTrainers,
+        ...(dateFrom ? { date_from: dateFrom } : {}),
+        ...(dateTo ? { date_to: dateTo } : {}),
+      });
+      const dateTag = new Date().toISOString().slice(0, 10);
+      triggerBlobDownload(blob, `sweat_revenue_analytics_${dateTag}.xlsx`);
+      toast.success("Revenue Analytics exported to Excel");
+    } catch {
+      toast.error("Failed to export Revenue Analytics");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   useEffect(() => {
     onFiltersChange?.({
@@ -284,10 +314,18 @@ export const CashFlowReportPanel: React.FC<{
 
   const filterOpts = summary?.filter_options;
 
-  const branchOptions: MultiSelectOption[] = useMemo(
-    () => (filterOpts?.branches || []).map((b) => ({ id: b.id, label: b.name })),
-    [filterOpts?.branches]
-  );
+  const branchOptions: MultiSelectOption[] = useMemo(() => {
+    const activeUnique = new Map<string, MultiSelectOption>();
+    for (const b of filterOpts?.branches || []) {
+      if ((b.status !== undefined && b.status !== "ACTIVE") || b.is_active === false) {
+        continue;
+      }
+      if (!activeUnique.has(b.id)) {
+        activeUnique.set(b.id, { id: b.id, label: b.name });
+      }
+    }
+    return Array.from(activeUnique.values());
+  }, [filterOpts?.branches]);
 
   const programOptions: MultiSelectOption[] = useMemo(
     () =>
@@ -451,6 +489,16 @@ export const CashFlowReportPanel: React.FC<{
               size="sm"
               variant="outline"
               className="h-8 px-3 text-xs gap-1.5"
+              onClick={handleExportRevenueExcel}
+              disabled={isExportingExcel || loadingSummary}
+            >
+              <Download className="size-3.5" />
+              <span>{isExportingExcel ? "Exporting..." : "Export Excel"}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 px-3 text-xs gap-1.5"
               onClick={() => {
                 refetchSummary();
                 if (subTab === "cash_ledger") refetchCash();
@@ -549,129 +597,23 @@ export const CashFlowReportPanel: React.FC<{
       </div>
 
       {/* 2. SPACIOUS 3-COLUMN RESPONSIVE KPI GRID (Zero Text Collision) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {/* Card 1: Total Came In */}
-        <div className="min-w-0 rounded-xl border border-emerald-500/25 bg-card p-4 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              Total Came In (Gross Inflow)
-            </span>
-            <span className="size-7 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-              <ArrowDownLeft className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 min-w-0">
-            <div className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums truncate">
-              {loadingSummary ? "..." : formatINRCompact(grossInflow)}
-            </div>
-            <div className="text-xs text-muted-foreground mt-1 truncate tabular-nums">
-              {formatINRFull(grossInflow)} · {settledOrders.toLocaleString("en-IN")} paid orders
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Total Refunded */}
-        <div className="min-w-0 rounded-xl border border-rose-500/25 bg-card p-4 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-              Total Refunded
-            </span>
-            <span className="size-7 rounded-lg bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
-              <RotateCcw className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 min-w-0">
-            <div className="text-2xl font-extrabold tracking-tight text-rose-600 dark:text-rose-400 tabular-nums truncate">
-              {loadingSummary ? "..." : formatINRCompact(refundedAmount)}
-            </div>
-            <div className="text-xs text-muted-foreground mt-1 truncate tabular-nums">
-              {formatINRFull(refundedAmount)} · {refundCount} processed refund(s)
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Net Cash Flow */}
-        <div className="min-w-0 rounded-xl border border-primary/25 bg-card p-4 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-primary">
-              Net Cash Flow (Recognized)
-            </span>
-            <span className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <CheckCircle2 className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 min-w-0">
-            <div className="text-2xl font-extrabold tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums truncate">
-              {loadingSummary ? "..." : formatINRCompact(netCashFlow)}
-            </div>
-            <div className="text-xs text-muted-foreground mt-1 truncate tabular-nums">
-              {formatINRFull(netCashFlow)} · Gross minus refunds
-            </div>
-          </div>
-        </div>
-
-        {/* Card 4: Physical Cash Inflow */}
-        <div className="min-w-0 rounded-xl border border-amber-500/25 bg-card p-4 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-              Physical Cash Inflow
-            </span>
-            <span className="size-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-              <Banknote className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 min-w-0">
-            <div className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums truncate">
-              {loadingSummary ? "..." : formatINRCompact(cashCollected)}
-            </div>
-            <div className="text-xs text-muted-foreground mt-1 truncate tabular-nums">
-              {formatINRFull(cashCollected)} · {cashTxnCount.toLocaleString("en-IN")} receipts (
-              {grossInflow > 0 ? Math.round((cashCollected / grossInflow) * 100) : 0}%)
-            </div>
-          </div>
-        </div>
-
-        {/* Card 5: Digital / Online Inflow */}
-        <div className="min-w-0 rounded-xl border border-blue-500/25 bg-card p-4 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-              Digital / Online Inflow
-            </span>
-            <span className="size-7 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
-              <CreditCard className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 min-w-0">
-            <div className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums truncate">
-              {loadingSummary ? "..." : formatINRCompact(onlineCollected)}
-            </div>
-            <div className="text-xs text-muted-foreground mt-1 truncate tabular-nums">
-              {formatINRFull(onlineCollected)} · {onlineTxnCount.toLocaleString("en-IN")} UPI / Card / Bank (
-              {grossInflow > 0 ? Math.round((onlineCollected / grossInflow) * 100) : 0}%)
-            </div>
-          </div>
-        </div>
-
-        {/* Card 6: Pending / Outstanding Dues */}
-        <div className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-              Pending / Outstanding Dues
-            </span>
-            <span className="size-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-              <Clock className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 min-w-0">
-            <div className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums truncate">
-              {loadingSummary ? "..." : formatINRCompact(outstandingAmount)}
-            </div>
-            <div className="text-xs text-muted-foreground mt-1 truncate tabular-nums">
-              {formatINRFull(outstandingAmount)} · {pendingOrders.toLocaleString("en-IN")} unpaid/partial orders
-            </div>
-          </div>
-        </div>
-      </div>
+      <RevenueKpiGrid
+        loading={loadingSummary}
+        grossInflow={grossInflow}
+        settledOrders={settledOrders}
+        refundedAmount={refundedAmount}
+        refundCount={refundCount}
+        netCashFlow={netCashFlow}
+        cashCollected={cashCollected}
+        cashTxnCount={cashTxnCount}
+        onlineCollected={onlineCollected}
+        onlineTxnCount={onlineTxnCount}
+        outstandingAmount={outstandingAmount}
+        pendingOrders={pendingOrders}
+        formatCompact={formatINRCompact}
+        formatFull={formatINRFull}
+        onSelectKpi={setActiveKpi}
+      />
 
       {/* 3. TAB 1: CASH FLOW & PAYMENT MODES + MONTHLY STATEMENT */}
       {subTab === "cash_flow" && (
@@ -1256,6 +1198,20 @@ export const CashFlowReportPanel: React.FC<{
           </div>
         </div>
       )}
+
+      <KpiDrilldownModal
+        kpi={activeKpi}
+        onClose={() => setActiveKpi(null)}
+        filters={{
+          dateFrom,
+          dateTo,
+          branchIds: selectedBranches,
+          programIds: selectedPrograms,
+          packageIds: selectedPackages,
+          salesUserIds: selectedSalesUsers,
+          trainerIds: selectedTrainers,
+        }}
+      />
     </div>
   );
 };

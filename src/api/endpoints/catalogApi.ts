@@ -95,6 +95,7 @@ export const catalogApi = {
       max_sessions?: number | string;
       passport_sessions?: number | string;
       passport_cost?: number | string;
+      perks_config?: import('@/types/catalog').PackagePerksConfig | null;
       publish_immediately?: boolean;
       branch_id?: string | null;
       [key: string]: any;

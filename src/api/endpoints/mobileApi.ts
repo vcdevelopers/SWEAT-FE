@@ -34,6 +34,24 @@ export interface MobilePassbookCredit {
   valid_until: string;
   days_remaining: number;
   status: string;
+  is_credit_based?: boolean;
+  is_bookable?: boolean;
+  is_unlimited?: boolean;
+  perks?: {
+    include_assessments?: boolean;
+    assessment_credits?: number;
+    guest_passes_per_month?: number;
+    pt_enabled?: boolean;
+    pt_credits_per_session?: number;
+    advance_booking_days_override?: number | null;
+    cross_branch_mode?: string;
+  };
+  guest_passes?: {
+    enabled: boolean;
+    limit: number;
+    used: number;
+    remaining: number;
+  };
 }
 
 export interface MobileCoupon {
@@ -97,8 +115,12 @@ export interface MobileScheduleOccurrence {
   };
   program_id?: string;
   program_name?: string;
+  required_credits?: number;
+  is_credit_based?: boolean;
   is_included_in_plan?: boolean;
   ineligible_reason?: string | null;
+  can_raise_ticket?: boolean;
+  can_purchase_passport?: boolean;
   allowed_package_name?: string | null;
   package_name?: string | null;
   user_has_booking: boolean;
@@ -122,6 +144,12 @@ export interface MobileBooking {
   status: 'CONFIRMED' | 'ATTENDED' | 'CANCELLED' | 'NO_SHOW' | 'WAITLISTED' | 'BOOKED' | 'SCHEDULED' | 'COMPLETED' | 'LATE' | 'LATE_ENTRY' | 'LATE_SHOW' | string;
   booked_at: string;
   booking_number?: string;
+  booking_type?: string;
+  is_guest_pass?: boolean;
+  guest_name?: string | null;
+  guest_phone?: string | null;
+  is_credit_based?: boolean;
+  credits_used?: number;
   check_in_at?: string | null;
   branch: {
     id: string;
@@ -197,11 +225,23 @@ export interface MobileBranch {
 
 export interface MobilePackage {
   id: string;
+  package_version_id?: string;
   name: string;
-  category: string;
-  price: string | number;
+  display_name?: string;
+  category?: string;
+  program_name?: string;
+  price?: string | number;
+  base_price?: number;
+  tax_percent?: number;
+  final_price?: number;
+  prices_include_tax?: boolean;
   validity_days: number;
-  session_count: number;
+  session_count: number | null;
+  credits?: number | null;
+  is_credit_based?: boolean;
+  is_unlimited?: boolean;
+  badge?: string;
+  perks?: Record<string, any>;
   description?: string;
   features?: string[];
 }
@@ -264,6 +304,14 @@ export interface MobileMembershipActionOptions {
     remaining_sessions: number;
     used_sessions: number;
     is_frozen: boolean;
+    is_credit_based?: boolean;
+    perks?: Record<string, any>;
+    guest_passes?: {
+      enabled: boolean;
+      limit: number;
+      used: number;
+      remaining: number;
+    };
     parq_status?: string | null;
     parq_completed_at?: string | null;
   } | null;
@@ -400,14 +448,33 @@ export const mobileApi = {
     api.get<any>('/mobile/schedule/', params ? { params } : undefined),
 
   bookClass: (occurrenceId: string) =>
-    api.post<{ detail: string; booking_id: string; remaining_credits: number }>(
+    api.post<{ detail?: string; message?: string; booking_id: string; booking_number?: string; is_credit_based?: boolean; credits_deducted?: number; remaining_credits?: number }>(
       `/mobile/schedule/${occurrenceId}/book/`
+    ),
+
+  bookGuest: (occurrenceId: string, payload: { guest_name: string; guest_phone?: string | undefined }) =>
+    api.post<{ detail?: string; message?: string; booking_id: string; booking_number?: string; is_guest_pass?: boolean; guest_name?: string }>(
+      '/mobile/bookings/book-guest/',
+      { occurrence_id: occurrenceId, is_guest: true, ...payload }
     ),
 
   getMyBookings: () => api.get<MobileBooking[]>('/mobile/bookings/'),
 
   rescheduleBooking: (bookingId: string, newOccurrenceId: string) =>
-    api.post<{ detail: string; booking_id: string; new_start_time: string }>(
+    api.post<{
+      detail: string;
+      booking_id: string;
+      booking_number?: string;
+      status?: string;
+      is_guest_pass?: boolean;
+      guest_name?: string | null;
+      is_credit_based?: boolean;
+      class_name?: string;
+      start_at?: string | null;
+      new_start_time: string;
+      branch_name?: string;
+      required_credits?: number;
+    }>(
       `/mobile/bookings/${bookingId}/reschedule/`,
       { new_occurrence_id: newOccurrenceId }
     ),

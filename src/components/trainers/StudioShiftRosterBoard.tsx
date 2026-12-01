@@ -25,6 +25,8 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  X,
   Sparkles,
   Pencil,
   Plus,
@@ -87,12 +89,20 @@ interface TrainerShiftEntry {
 }
 
 export const StudioShiftRosterBoard: React.FC<StudioShiftRosterBoardProps> = ({
-  trainers,
+  trainers: initialTrainers,
   branches,
   classCategories,
   onOpenTrainerSchedule,
 }) => {
   const queryClient = useQueryClient();
+
+  // Fetch all active trainers independently so roster board is never affected or broken by Directory search or pagination
+  const { data: rosterTrainers = [] } = useQuery<TrainerProfile[]>({
+    queryKey: ['roster-board-all-active-trainers'],
+    queryFn: () => workforceApi.getTrainers({ trainer_status: 'ACTIVE' }),
+    staleTime: 1000 * 60 * 3,
+  });
+  const trainers = rosterTrainers.length > 0 ? rosterTrainers : initialTrainers;
 
   // Active Week Date State
   const [currentWeekDate, setCurrentWeekDate] = React.useState<Date>(() => new Date());
@@ -117,9 +127,70 @@ export const StudioShiftRosterBoard: React.FC<StudioShiftRosterBoardProps> = ({
   const [allocHasSplit, setAllocHasSplit] = React.useState<boolean>(false);
   const [allocSplitStart, setAllocSplitStart] = React.useState<string>('16:00');
   const [allocSplitEnd, setAllocSplitEnd] = React.useState<string>('22:00');
-  const [allocDays, setAllocDays] = React.useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [allocDays, setAllocDays] = React.useState<number[]>([1, 2, 3, 4, 5]);
   const [allocApplyMode, setAllocApplyMode] = React.useState<'SPECIFIC_WEEK' | 'RECURRING_FROM_WEEK'>('SPECIFIC_WEEK');
   const [isSubmittingAlloc, setIsSubmittingAlloc] = React.useState<boolean>(false);
+
+  // Quick Allocation Trainer Dropdown & Search State
+  const [trainerSearchQuery, setTrainerSearchQuery] = React.useState<string>('');
+  const [isTrainerDropdownOpen, setIsTrainerDropdownOpen] = React.useState<boolean>(false);
+  const trainerDropdownRef = React.useRef<HTMLDivElement>(null);
+  const trainerSearchInputRef = React.useRef<HTMLInputElement>(null);
+
+  // Sorted Trainers strictly in alphabetical order (A–Z)
+  const sortedTrainers = React.useMemo(() => {
+    return [...trainers].sort((a, b) => {
+      const nameA = (a.trainer_name || a.trainer_code || '').trim().toLowerCase();
+      const nameB = (b.trainer_name || b.trainer_code || '').trim().toLowerCase();
+      return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+    });
+  }, [trainers]);
+
+  // Filtered trainers by search query (matching name or category)
+  const filteredSortedTrainers = React.useMemo(() => {
+    if (!trainerSearchQuery.trim()) return sortedTrainers;
+    const query = trainerSearchQuery.toLowerCase().trim();
+    return sortedTrainers.filter((t) => {
+      const name = (t.trainer_name || t.trainer_code || '').toLowerCase();
+      const categoryNames = (t.categories || []).map((c) => c.name.toLowerCase()).join(' ');
+      return name.includes(query) || categoryNames.includes(query);
+    });
+  }, [sortedTrainers, trainerSearchQuery]);
+
+  // Currently selected trainer
+  const selectedTrainer = React.useMemo(() => {
+    return trainers.find((t) => t.id === allocTrainerId);
+  }, [trainers, allocTrainerId]);
+
+  // Close trainer dropdown on click outside
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        trainerDropdownRef.current &&
+        !trainerDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsTrainerDropdownOpen(false);
+      }
+    };
+    if (isTrainerDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isTrainerDropdownOpen]);
+
+  // Auto focus search input when dropdown opens
+  React.useEffect(() => {
+    if (isTrainerDropdownOpen) {
+      const timer = setTimeout(() => {
+        trainerSearchInputRef.current?.focus();
+      }, 50);
+      return () => clearTimeout(timer);
+    } else {
+      setTrainerSearchQuery('');
+    }
+  }, [isTrainerDropdownOpen]);
 
   // Quick Category Assignment Modal State
   const [isCategoryModalOpen, setIsCategoryModalOpen] = React.useState<boolean>(false);
@@ -423,7 +494,7 @@ export const StudioShiftRosterBoard: React.FC<StudioShiftRosterBoardProps> = ({
   const handleOpenQuickAlloc = (branchId?: string, defaultShift: 'MORNING' | 'EVENING' = 'MORNING') => {
     const targetBranch = branchId || branches[0]?.id || '';
     setAllocBranchId(targetBranch);
-    setAllocTrainerId(trainers[0]?.id || '');
+    setAllocTrainerId(sortedTrainers[0]?.id || trainers[0]?.id || '');
     setAllocShiftPreset(defaultShift);
 
     const windows = getBranchShiftWindows(targetBranch);
@@ -436,9 +507,11 @@ export const StudioShiftRosterBoard: React.FC<StudioShiftRosterBoardProps> = ({
       setAllocEndTime(windows.eveningEnd);
       setAllocHasSplit(false);
     }
-    setAllocDays([1, 2, 3, 4, 5, 6]);
+    setAllocDays([1, 2, 3, 4, 5]);
     setAllocTargetDate(formatToDateStr(currentWeekDate));
     setAllocApplyMode('SPECIFIC_WEEK');
+    setTrainerSearchQuery('');
+    setIsTrainerDropdownOpen(false);
     setIsQuickAllocOpen(true);
   };
 
@@ -502,6 +575,38 @@ export const StudioShiftRosterBoard: React.FC<StudioShiftRosterBoardProps> = ({
         end_time: string;
         status: string;
       }> = [];
+
+      // Preserve existing non-overlapping shifts for this trainer at this studio branch (e.g. morning + evening dual shifts)
+      const existingShifts = allSchedules.filter((s) => {
+        const isTrainer =
+          s.employee_profile === selectedTr.employee_profile ||
+          (s as any).trainer_id === selectedTr.id;
+        return isTrainer && s.branch === allocBranchId && s.status === 'ACTIVE';
+      });
+
+      existingShifts.forEach((ex) => {
+        const exStart = ex.start_time.slice(0, 5);
+        const exEnd = ex.end_time.slice(0, 5);
+        const newStart = allocStartTime.slice(0, 5);
+        const newEnd = allocEndTime.slice(0, 5);
+
+        // Check if existing shift overlaps with new shift
+        const overlaps = exStart < newEnd && newStart < exEnd;
+        let overlapsSplit = false;
+        if (allocHasSplit && allocSplitStart && allocSplitEnd) {
+          overlapsSplit = exStart < allocSplitEnd && allocSplitStart < exEnd;
+        }
+
+        // Only retain existing shift on days that do not conflict with the new time window
+        if (!overlaps && !overlapsSplit) {
+          schedulesPayload.push({
+            day_of_week: ex.day_of_week,
+            start_time: ex.start_time,
+            end_time: ex.end_time,
+            status: 'ACTIVE',
+          });
+        }
+      });
 
       allocDays.forEach((dayNum) => {
         // Shift 1
@@ -1304,24 +1409,158 @@ export const StudioShiftRosterBoard: React.FC<StudioShiftRosterBoardProps> = ({
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
-            {/* Select Trainer */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Select Trainer *</Label>
-              <select
-                value={allocTrainerId}
-                onChange={(e) => setAllocTrainerId(e.target.value)}
-                className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs font-medium focus:ring-1 focus:ring-primary"
-              >
-                <option value="">-- Choose Trainer --</option>
-                {trainers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.trainer_name || t.trainer_code} ({t.trainer_code})
-                    {t.categories && t.categories.length > 0
-                      ? ` • ${t.categories.map((c) => c.name).join(', ')}`
-                      : ' • No categories'}
-                  </option>
-                ))}
-              </select>
+            {/* Select Trainer - Searchable, A-Z Sorted Combobox */}
+            <div className="space-y-1.5" ref={trainerDropdownRef}>
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-foreground">Select Trainer *</Label>
+                <span className="text-[10px] text-muted-foreground font-medium">Alphabetical (A–Z)</span>
+              </div>
+
+              {/* Custom Combobox Trigger */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsTrainerDropdownOpen((prev) => !prev)}
+                  className={`w-full min-h-[44px] px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2.5 transition-all shadow-sm ${
+                    isTrainerDropdownOpen
+                      ? 'border-primary ring-2 ring-primary/20 bg-background'
+                      : 'border-input bg-background hover:bg-muted/30 hover:border-primary/50'
+                  }`}
+                  aria-haspopup="listbox"
+                  aria-expanded={isTrainerDropdownOpen}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {selectedTrainer ? (
+                      <>
+                        <div className="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 border border-primary/20">
+                          {(selectedTrainer.trainer_name || selectedTrainer.trainer_code || 'TR')
+                            .split(' ')
+                            .map((w) => w[0])
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .join('')
+                            .toUpperCase()}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-xs text-foreground truncate">
+                            {selectedTrainer.trainer_name || selectedTrainer.trainer_code}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground truncate">
+                            {selectedTrainer.categories && selectedTrainer.categories.length > 0
+                              ? selectedTrainer.categories.map((c) => c.name).join(', ')
+                              : 'General Trainer'}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-xs text-muted-foreground font-normal">
+                        -- Choose Trainer --
+                      </span>
+                    )}
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform duration-200 ${
+                      isTrainerDropdownOpen ? 'rotate-180 text-primary' : ''
+                    }`}
+                  />
+                </button>
+
+                {/* Dropdown Menu */}
+                {isTrainerDropdownOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl border border-border/80 bg-popover shadow-xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150">
+                    {/* Search Input Box */}
+                    <div className="p-2 border-b border-border/60 bg-muted/40 relative">
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-4.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        ref={trainerSearchInputRef}
+                        type="text"
+                        value={trainerSearchQuery}
+                        onChange={(e) => setTrainerSearchQuery(e.target.value)}
+                        placeholder="Search trainer by name or category..."
+                        className="w-full pl-8 pr-7 py-1.5 text-xs bg-background border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground/60"
+                      />
+                      {trainerSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setTrainerSearchQuery('')}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground rounded"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Quick Count / Status */}
+                    <div className="px-3 py-1 text-[10px] font-medium text-muted-foreground/80 bg-muted/20 border-b border-border/40 flex items-center justify-between">
+                      <span>{filteredSortedTrainers.length} {filteredSortedTrainers.length === 1 ? 'trainer' : 'trainers'} available</span>
+                      {trainerSearchQuery && (
+                        <span className="text-primary font-semibold">Filtered results</span>
+                      )}
+                    </div>
+
+                    {/* Trainer Items List */}
+                    <div className="max-h-56 overflow-y-auto divide-y divide-border/30 p-1">
+                      {filteredSortedTrainers.length === 0 ? (
+                        <div className="py-6 text-center text-xs text-muted-foreground">
+                          No trainers found matching &ldquo;{trainerSearchQuery}&rdquo;
+                        </div>
+                      ) : (
+                        filteredSortedTrainers.map((t) => {
+                          const isSelected = t.id === allocTrainerId;
+                          const initials = (t.trainer_name || t.trainer_code || 'TR')
+                            .split(' ')
+                            .map((w) => w[0])
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .join('')
+                            .toUpperCase();
+
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => {
+                                setAllocTrainerId(t.id);
+                                setIsTrainerDropdownOpen(false);
+                              }}
+                              className={`w-full px-2.5 py-2 text-left rounded-lg transition-colors flex items-center justify-between gap-2.5 group cursor-pointer ${
+                                isSelected
+                                  ? 'bg-primary/10 text-primary font-medium'
+                                  : 'hover:bg-accent/60 text-foreground'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div
+                                  className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                                    isSelected
+                                      ? 'bg-primary text-primary-foreground'
+                                      : 'bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary'
+                                  }`}
+                                >
+                                  {initials}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-semibold truncate leading-tight">
+                                    {t.trainer_name || t.trainer_code}
+                                  </div>
+                                  <div className="text-[10px] text-muted-foreground truncate mt-0.5">
+                                    {t.categories && t.categories.length > 0
+                                      ? t.categories.map((c) => c.name).join(', ')
+                                      : 'General Trainer'}
+                                  </div>
+                                </div>
+                              </div>
+                              {isSelected && (
+                                <Check className="w-4 h-4 text-primary shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Select Target Studio Branch */}

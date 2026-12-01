@@ -197,6 +197,7 @@ export const workforceApi = {
     if (filters?.week_start) params.append('week_start', filters.week_start);
     if (filters?.week_end) params.append('week_end', filters.week_end);
     if (filters?.for_date) params.append('for_date', filters.for_date);
+    params.append('page_size', String((filters as any)?.page_size || 1000));
     const qStr = params.toString();
     const res = await api.get<PaginatedResponse<EmployeeWorkSchedule> | EmployeeWorkSchedule[]>(
       `/tenant/work-schedules/${qStr ? `?${qStr}` : ''}`

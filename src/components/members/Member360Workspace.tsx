@@ -124,7 +124,7 @@ function formatProgramPackage(programName?: string | null, packageName?: string 
   if (!prog || prog.toLowerCase() === 'standard' || prog.toLowerCase() === 'none') return pkg || 'Standard Plan';
   if (!pkg || pkg.toLowerCase() === 'none' || pkg.toLowerCase() === 'plan') return prog;
   if (pkg.toLowerCase().startsWith(prog.toLowerCase())) {
-    const cleanPkg = pkg.slice(prog.length).replace(/^[\s–—:·\-]+/, '');
+    const cleanPkg = pkg.slice(prog.length).replace(/^[\s–—:·-]+/, '');
     return cleanPkg ? `${prog} – ${cleanPkg}` : prog;
   }
   return `${prog} – ${pkg}`;
@@ -373,17 +373,17 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
     outstanding_balance: Number(data360.header?.outstanding_balance ?? member.outstanding_balance ?? 0),
     credits_remaining: (() => {
       const creditEnt = dedupedRawMap.get('CREDITS');
-      if (creditEnt && creditEnt.remaining != null) return Math.round(Number(creditEnt.remaining));
+      if (creditEnt && creditEnt.remaining != null) return Math.round(Number(creditEnt.remaining) * 100) / 100;
       return Number((data360.header as any)?.credits_remaining ?? 0);
     })(),
     credits_consumed: (() => {
       const creditEnt = dedupedRawMap.get('CREDITS');
-      if (creditEnt && creditEnt.consumed != null) return Math.round(Number(creditEnt.consumed));
+      if (creditEnt && creditEnt.consumed != null) return Math.round(Number(creditEnt.consumed) * 100) / 100;
       return Number((data360.header as any)?.credits_consumed ?? 0);
     })(),
     credits_allocated: (() => {
       const creditEnt = dedupedRawMap.get('CREDITS');
-      if (creditEnt && creditEnt.allocated != null) return Math.round(Number(creditEnt.allocated));
+      if (creditEnt && creditEnt.allocated != null) return Math.round(Number(creditEnt.allocated) * 100) / 100;
       return Number((data360.header as any)?.credits_allocated ?? 0);
     })(),
     available_reward_coins: Number(data360.rewards?.points_balance ?? (data360.header as any)?.available_reward_coins ?? 0),
@@ -486,7 +486,7 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
 
   const creditEntitlement = sanitizedEntitlements.find((e) => e.normKey === 'CREDITS');
   const displayCreditsRemaining = creditEntitlement != null
-    ? Math.round(Number(creditEntitlement.remaining ?? 0))
+    ? Math.round(Number(creditEntitlement.remaining ?? 0) * 100) / 100
     : Number((header as any).credits_remaining ?? 0);
 
   const timeline = Array.isArray(data360.timeline) ? data360.timeline : [];
@@ -1390,9 +1390,9 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
                         {/* 3. Elite Credits */}
                         {(() => {
                           const creditEnt = sanitizedEntitlements.find((e) => e.normKey === 'CREDITS');
-                          const consumed = creditEnt ? Math.round(Number(creditEnt.consumed || 0)) : (header as any).credits_consumed ?? 0;
-                          const allocated = creditEnt?.allocated != null ? Math.round(Number(creditEnt.allocated)) : (header as any).credits_allocated ?? 0;
-                          const remaining = creditEnt ? Math.round(Number(creditEnt.remaining || 0)) : (header as any).credits_remaining ?? 0;
+                          const consumed = creditEnt ? Math.round(Number(creditEnt.consumed || 0) * 100) / 100 : (header as any).credits_consumed ?? 0;
+                          const allocated = creditEnt?.allocated != null ? Math.round(Number(creditEnt.allocated) * 100) / 100 : (header as any).credits_allocated ?? 0;
+                          const remaining = creditEnt ? Math.round(Number(creditEnt.remaining || 0) * 100) / 100 : (header as any).credits_remaining ?? 0;
 
                           return (
                             <div className="p-3.5 bg-muted/40 border border-border rounded-xl space-y-1">
