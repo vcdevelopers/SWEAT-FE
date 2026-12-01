@@ -137,9 +137,13 @@ export interface Order {
   lead_name?: string;
   user_profile?: string;
   member_name?: string;
+  customer_phone?: string;
+  customer_email?: string;
+  member_number?: string;
   branch: string;
   branch_name?: string;
   sold_by_user?: string;
+  sold_by_name?: string;
   order_type: OrderType;
   status: OrderStatus;
   subtotal: string | number;
@@ -152,12 +156,59 @@ export interface Order {
   paid_amount?: string;
   outstanding_balance?: string;
   item_summary?: string;
+  program_name?: string;
   notes?: string;
   items?: OrderItem[];
   payments?: PaymentTransaction[];
   invoices?: MemberInvoice[];
   created_at?: string;
   updated_at?: string;
+}
+
+export interface PaginatedOrdersResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: Order[];
+}
+
+export type RevenueKpiKey =
+  | 'gross_inflow'
+  | 'refunded'
+  | 'net_cash_flow'
+  | 'cash_inflow'
+  | 'online_inflow'
+  | 'outstanding_dues';
+
+export interface KpiDrilldownRow {
+  id: string;
+  reference_number: string;
+  order_number: string;
+  date: string;
+  customer_name: string;
+  customer_type: string;
+  member_number: string;
+  customer_phone: string;
+  customer_email: string;
+  branch_name: string;
+  program_name: string;
+  item_summary: string;
+  sold_by_name: string;
+  payment_mode: string;
+  status: string;
+  order_total: string;
+  paid_amount: string;
+  amount: string;
+}
+
+export interface KpiDrilldownResponse {
+  kpi: RevenueKpiKey;
+  label: string;
+  amount_label: string;
+  count: number;
+  page: number;
+  page_size: number;
+  results: KpiDrilldownRow[];
 }
 
 export interface PaymentLink {
