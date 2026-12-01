@@ -260,7 +260,7 @@ export interface CommerceSummary {
     revenue: string;
   }>;
   filter_options?: {
-    branches: Array<{ id: string; name: string }>;
+    branches: Array<{ id: string; name: string; status?: string; is_active?: boolean }>;
     programs: Array<{ id: string; name: string; category_name?: string }>;
     packages: Array<{ id: string; name: string; program_id?: string; program_name?: string }>;
     sales_users: Array<{ id: string; name: string; email: string }>;
