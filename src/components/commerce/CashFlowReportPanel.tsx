@@ -284,10 +284,18 @@ export const CashFlowReportPanel: React.FC<{
 
   const filterOpts = summary?.filter_options;
 
-  const branchOptions: MultiSelectOption[] = useMemo(
-    () => (filterOpts?.branches || []).map((b) => ({ id: b.id, label: b.name })),
-    [filterOpts?.branches]
-  );
+  const branchOptions: MultiSelectOption[] = useMemo(() => {
+    const activeUnique = new Map<string, MultiSelectOption>();
+    for (const b of filterOpts?.branches || []) {
+      if ((b.status !== undefined && b.status !== "ACTIVE") || b.is_active === false) {
+        continue;
+      }
+      if (!activeUnique.has(b.id)) {
+        activeUnique.set(b.id, { id: b.id, label: b.name });
+      }
+    }
+    return Array.from(activeUnique.values());
+  }, [filterOpts?.branches]);
 
   const programOptions: MultiSelectOption[] = useMemo(
     () =>
