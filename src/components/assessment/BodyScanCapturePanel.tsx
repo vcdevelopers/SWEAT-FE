@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { assessmentApi } from '@/api/endpoints/assessmentApi';
+import { assessmentApi, resolveMediaUrl } from '@/api/endpoints/assessmentApi';
 import { WebCameraCaptureModal } from './WebCameraCaptureModal';
 
 /**
@@ -23,10 +23,10 @@ const CAPTURE_VIEWS: Array<{
   instruction: string;
   framing: 'front' | 'side';
 }> = [
-  { id: 'photo_front', scanKey: 'front', label: '1. Front Standing', instruction: 'Face the camera, look straight ahead at the 2.5m marker', framing: 'front' },
-  { id: 'photo_back', scanKey: 'back', label: '2. Back Standing', instruction: 'Face away, heels on the floor markers, arms relaxed', framing: 'front' },
-  { id: 'photo_side_left', scanKey: 'left', label: '3. Left Profile', instruction: 'Left shoulder to camera, arms resting naturally at sides', framing: 'side' },
-  { id: 'photo_side_right', scanKey: 'right', label: '4. Right Profile', instruction: 'Right shoulder to camera, same stance as the left', framing: 'side' },
+  { id: 'photo_front', scanKey: 'front', label: 'Front', instruction: 'Face the camera, look ahead', framing: 'front' },
+  { id: 'photo_back', scanKey: 'back', label: 'Back', instruction: 'Face away, arms relaxed', framing: 'front' },
+  { id: 'photo_side_left', scanKey: 'left', label: 'Left', instruction: 'Left side to camera', framing: 'side' },
+  { id: 'photo_side_right', scanKey: 'right', label: 'Right', instruction: 'Right side to camera', framing: 'side' },
 ];
 
 const EMPTY_CAPTURES: Record<CaptureViewId, null> = {
@@ -45,6 +45,18 @@ interface BodyScanCapturePanelProps {
 }
 
 /**
+ * Imperative handle so the step's own "Continue" can save pending captures before it
+ * advances. Without this, selecting photos and pressing Continue (instead of "Save & scan")
+ * silently dropped them: the panel unmounts on navigation and the files were never uploaded.
+ */
+export interface BodyScanCaptureHandle {
+  /** True when photos are selected but not yet uploaded to the server. */
+  hasPending: () => boolean;
+  /** Uploads any pending captures and starts the scan. A no-op when nothing is pending. */
+  commit: () => Promise<void>;
+}
+
+/**
  * Baseline capture and body scan.
  *
  * Uploads are stored immediately and the pose analysis runs in the background, so this panel
@@ -52,12 +64,12 @@ interface BodyScanCapturePanelProps {
  * is a different statement from a measured zero, and a view that failed its quality gate
  * produces no numbers at all.
  */
-export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
+export const BodyScanCapturePanel = forwardRef<BodyScanCaptureHandle, BodyScanCapturePanelProps>(({
   assessmentId,
   heightCm,
   weightKg,
   onCaptured,
-}) => {
+}, ref) => {
   const [captureFiles, setCaptureFiles] = useState<Record<CaptureViewId, File | null>>({ ...EMPTY_CAPTURES });
   const [capturePreviews, setCapturePreviews] = useState<Record<CaptureViewId, string | null>>({ ...EMPTY_CAPTURES });
   const [cameraForView, setCameraForView] = useState<CaptureViewId | null>(null);
@@ -72,6 +84,14 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
   const capturedCount = useMemo(
     () => CAPTURE_VIEWS.filter((view) => capturePreviews[view.id]).length,
     [capturePreviews],
+  );
+
+  // Photos picked this session that have NOT been uploaded yet. Captures restored from the
+  // server show in capturePreviews but are already saved, so "pending" must count files, not
+  // previews — otherwise returning to this step would try to re-upload nothing.
+  const pendingFileCount = useMemo(
+    () => CAPTURE_VIEWS.filter((view) => captureFiles[view.id]).length,
+    [captureFiles],
   );
 
   const { data: scanState } = useQuery({
@@ -92,6 +112,41 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
       toast.success('Body scan complete.');
     }
   }, [scanState?.is_terminal, scanState?.status, scanState?.error]);
+
+  const queryClient = useQueryClient();
+
+  // Load captures already stored on this assessment, so returning to this step (or a refresh)
+  // re-shows the photos and the last scan instead of looking empty.
+  const { data: storedDetail } = useQuery({
+    queryKey: ['assessment-captures', assessmentId],
+    queryFn: () => assessmentApi.getAssessment(assessmentId as string),
+    enabled: !!assessmentId,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  useEffect(() => {
+    const photos = (storedDetail as any)?.photos as Record<string, string | null> | undefined;
+    if (!photos) return;
+    setCapturePreviews((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const view of CAPTURE_VIEWS) {
+        const url = photos[view.scanKey];
+        // Fill an empty tile, and also replace a transient blob: preview with the persistent
+        // server URL once it is stored — a blob URL dies on refresh/GC, which is why the
+        // photos "vanished after a while". Never overwrite a freshly picked, not-yet-uploaded file.
+        const current = next[view.id];
+        if (url && !captureFiles[view.id] && (!current || current.startsWith('blob:'))) {
+          next[view.id] = url;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedDetail]);
 
   const uploadMutation = useMutation({
     mutationFn: async () => {
@@ -121,6 +176,13 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
       } else {
         toast.success('Captures saved.');
       }
+      // Files are now on the server; clear them so "Continue" does not re-upload. Refetch the
+      // stored captures so the transient blob: previews are swapped for the persistent server
+      // URLs (otherwise they vanish on refresh/GC).
+      setCaptureFiles({ ...EMPTY_CAPTURES });
+      if (assessmentId) {
+        queryClient.invalidateQueries({ queryKey: ['assessment-captures', assessmentId] });
+      }
       onCaptured?.();
     },
     onError: (err: any) => toast.error(err?.data?.error || 'Failed to store the captures.'),
@@ -135,14 +197,21 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
     onError: (err: any) => toast.error(err?.data?.error || 'Could not restart the scan.'),
   });
 
+  // Let the step's "Continue" button save pending captures before it leaves this screen.
+  useImperativeHandle(ref, () => ({
+    hasPending: () => pendingFileCount > 0 && !uploadMutation.isPending,
+    commit: async () => {
+      if (!assessmentId) return;
+      if (pendingFileCount > 0) await uploadMutation.mutateAsync();
+    },
+  }), [pendingFileCount, assessmentId, uploadMutation]);
+
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h4 className="text-sm font-semibold text-foreground">Baseline Captures</h4>
-          <p className="text-[11px] text-muted-foreground">
-            Front, back and both profiles. Same stance and distance every time.
-          </p>
+          <h4 className="text-sm font-semibold text-foreground">Body scan photos</h4>
+          <p className="text-[11px] text-muted-foreground">Optional — four angles, same stance each time.</p>
         </div>
         <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted font-semibold text-foreground">
           {capturedCount} / 4 captured
@@ -167,7 +236,7 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
                 }`}
               >
                 {preview ? (
-                  <img src={preview} alt={view.label} className="w-full h-full object-cover" />
+                  <img src={resolveMediaUrl(preview)} alt={view.label} className="w-full h-full object-cover" />
                 ) : (
                   <div className="text-center p-3 space-y-1.5">
                     <Camera className="w-7 h-7 text-muted-foreground mx-auto" />
@@ -192,7 +261,7 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
         })}
       </div>
 
-      {/* Conditions and consent — neither can be inferred from the image */}
+      {/* Capture conditions + consent */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border/70 bg-muted/20 p-3">
         <div className="space-y-1.5">
           <label className="text-[11px] font-semibold text-foreground">Clothing fit</label>
@@ -201,47 +270,39 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
             onChange={(e) => setClothingFit(e.target.value as typeof clothingFit)}
             className="w-full h-8 rounded-md border border-border bg-background px-2 text-xs"
           >
-            <option value="CLOSE_FITTING">Close-fitting athletic wear</option>
-            <option value="ORDINARY">Ordinary studio clothing</option>
-            <option value="LOOSE">Loose clothing</option>
+            <option value="CLOSE_FITTING">Close-fitting</option>
+            <option value="ORDINARY">Ordinary</option>
+            <option value="LOOSE">Loose</option>
           </select>
-          {clothingFit === 'LOOSE' && (
-            <p className="text-[10px] text-amber-600 dark:text-amber-600 dark:text-amber-400">
-              Posture angles still hold. Girth estimates will read low.
-            </p>
-          )}
         </div>
         <div className="space-y-1.5">
-          <label className="text-[11px] font-semibold text-foreground">Capture setting</label>
+          <label className="text-[11px] font-semibold text-foreground">Setting</label>
           <select
             value={captureMode}
             onChange={(e) => setCaptureMode(e.target.value as typeof captureMode)}
             className="w-full h-8 rounded-md border border-border bg-background px-2 text-xs"
           >
-            <option value="PUBLIC_STUDIO">Public studio floor</option>
-            <option value="PRIVATE_ROOM">Private assessment room</option>
+            <option value="PUBLIC_STUDIO">Studio floor</option>
+            <option value="PRIVATE_ROOM">Private room</option>
           </select>
         </div>
-        <label className="flex items-start gap-2 text-[11px] text-foreground sm:col-span-2">
-          <input type="checkbox" checked={consentPhotos} onChange={(e) => setConsentPhotos(e.target.checked)} className="mt-0.5" />
-          <span>Member agrees to photos being stored.</span>
-        </label>
-        <label className="flex items-start gap-2 text-[11px] text-foreground sm:col-span-2">
-          <input type="checkbox" checked={consentAiAnalysis} onChange={(e) => setConsentAiAnalysis(e.target.checked)} className="mt-0.5" />
-          <span>Member agrees to automated analysis of those photos.</span>
-        </label>
-        {(!consentPhotos || !consentAiAnalysis) && (
-          <p className="text-[10px] text-muted-foreground sm:col-span-2">
-            Without both, photos are stored but not analysed.
-          </p>
-        )}
+        <div className="sm:col-span-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-0.5">
+          <label className="flex items-center gap-2 text-[11px] text-foreground">
+            <input type="checkbox" checked={consentPhotos} onChange={(e) => setConsentPhotos(e.target.checked)} />
+            <span>Store photos</span>
+          </label>
+          <label className="flex items-center gap-2 text-[11px] text-foreground">
+            <input type="checkbox" checked={consentAiAnalysis} onChange={(e) => setConsentAiAnalysis(e.target.checked)} />
+            <span>Allow analysis</span>
+          </label>
+        </div>
       </div>
 
       <div className="space-y-1.5">
         <Button
           size="sm"
           className="gap-1.5"
-          disabled={!assessmentId || capturedCount === 0 || uploadMutation.isPending}
+          disabled={!assessmentId || pendingFileCount === 0 || uploadMutation.isPending}
           onClick={() => uploadMutation.mutate()}
         >
           {uploadMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -249,12 +310,11 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
         </Button>
         {/* A disabled button with no stated reason is the thing people file bugs about. */}
         {!assessmentId ? (
-          <p className="text-[11px] text-amber-600 dark:text-amber-400">
-            Complete the health screening first — the assessment record is created there, and
-            captures attach to it.
-          </p>
-        ) : capturedCount === 0 ? (
-          <p className="text-[11px] text-muted-foreground">Take at least one capture to run the scan.</p>
+          <p className="text-[11px] text-amber-600 dark:text-amber-400">Finish the health screening first.</p>
+        ) : pendingFileCount === 0 && capturedCount === 0 ? (
+          <p className="text-[11px] text-muted-foreground">Add at least one photo to scan.</p>
+        ) : pendingFileCount === 0 && capturedCount > 0 ? (
+          <p className="text-[11px] text-muted-foreground">Photos saved.</p>
         ) : null}
       </div>
 
@@ -313,9 +373,7 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
                   </span>
                 ))}
               </div>
-              <p className="text-[10px] text-muted-foreground">
-                Estimates. Use them to track change, not as tape measurements.
-              </p>
+              <p className="text-[10px] text-muted-foreground">Estimates — for tracking change.</p>
             </div>
           )}
         </div>
@@ -338,4 +396,6 @@ export const BodyScanCapturePanel: React.FC<BodyScanCapturePanelProps> = ({
       )}
     </div>
   );
-};
+});
+
+BodyScanCapturePanel.displayName = 'BodyScanCapturePanel';

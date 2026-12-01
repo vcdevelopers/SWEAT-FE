@@ -27,6 +27,7 @@ import {
   ExternalLink,
   Activity,
   Pencil,
+  QrCode,
   ToggleLeft,
   ToggleRight,
   LayoutList,
@@ -91,6 +92,8 @@ import { TrainerAllottedClassesView } from "./TrainerAllottedClassesView";
 import { ClassAttendanceModal } from "./ClassAttendanceModal";
 import { ClassBookingBreakdown } from "./ClassBookingBreakdown";
 import { AssignTrainerModal } from "./AssignTrainerModal";
+import { ClassPassScanModal } from "./ClassPassScanModal";
+import { BulkScheduleImportModal } from "./BulkScheduleImportModal";
 
 export function normalizeDaysOfWeek(days: any): number[] {
   if (!days) return [];
@@ -276,12 +279,14 @@ export const ClassesWorkspace: React.FC = () => {
   const canCreate = can("ops.classes.create");
   const canEdit = can("ops.classes.edit");
   const canDelete = can("ops.classes.delete");
+  const canCheckIn = can("members.attendance.create");
   const isOrgAdmin = isOrganizationAdmin(user);
   const canCancel = can("ops.classes.cancel") || isOrgAdmin || canEdit;
   const isTrainer = isTrainerUser(user);
   const canViewClasses = can("ops.classes.view") || isOrgAdmin;
   const isAuthorized =
-    !isTrainer &&
+    // Org-Trainer accounts (view-only) see the full Sessions list like admin;
+    // edit/setup/rules stay gated by their (absent) create/edit permissions.
     (canViewClasses ||
       isOrgAdmin ||
       canCreate ||
@@ -297,7 +302,9 @@ export const ClassesWorkspace: React.FC = () => {
 
   const [primaryTab, setPrimaryTab] = useState<PrimaryTab>("sessions");
   const [setupSubTab, setSetupSubTab] = useState<SetupSubTab>("templates");
-  const [showTrainerCheckins, setShowTrainerCheckins] = useState<boolean>(isTrainerRole);
+  // Default to the full sessions list for everyone (incl. Org-Trainers who now see all classes);
+  // the Trainer Attendance (assigned-only) view stays available via the toggle.
+  const [showTrainerCheckins, setShowTrainerCheckins] = useState<boolean>(false);
   const [showContentStudio, setShowContentStudio] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"list" | "cards">("list");
   const [dateFilterMode, setDateFilterMode] = useState<
@@ -321,6 +328,7 @@ export const ClassesWorkspace: React.FC = () => {
   );
   const [isAssignVideoOpen, setIsAssignVideoOpen] = useState<boolean>(false);
   const [editOccurrence, setEditOccurrence] = useState<ClassOccurrence | null>(null);
+  const [scanOccurrence, setScanOccurrence] = useState<ClassOccurrence | null>(null);
   const [editDate, setEditDate] = useState("");
   const [editStartTime, setEditStartTime] = useState("");
   const [editEndTime, setEditEndTime] = useState("");
@@ -784,6 +792,7 @@ export const ClassesWorkspace: React.FC = () => {
 
   // Modals state
   const [isExcelImportOpen, setIsExcelImportOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ClassCategory | null>(null);
 
@@ -2805,6 +2814,18 @@ export const ClassesWorkspace: React.FC = () => {
               <FileSpreadsheet className="size-3.5 text-emerald-600" />
               <span>Upload Excel</span>
             </Button>
+            {canCreate && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBulkImportOpen(true)}
+                className="gap-1.5 h-8 text-xs font-semibold"
+                title="Bulk upload class sessions from Excel (ID-based: no name mismatch)"
+              >
+                <FileSpreadsheet className="size-3.5 text-primary" />
+                <span>Upload Schedule</span>
+              </Button>
+            )}
             {primaryTab === "sessions" && canCreate && (
               <Button
                 size="sm"
@@ -2981,6 +3002,8 @@ export const ClassesWorkspace: React.FC = () => {
             <span>Sessions ({totalSessionsCount})</span>
           </button>
 
+          {(canCreate || canEdit || isOrgAdmin) && (
+            <>
           <button
             type="button"
             onClick={() => {
@@ -3021,6 +3044,8 @@ export const ClassesWorkspace: React.FC = () => {
             <RotateCw className="size-3.5" />
             <span>Recurring Rules ({totalRulesCount})</span>
           </button>
+            </>
+          )}
         </div>
 
         {/* Class Type Quick Filter Bar (Pilates vs Bootcamp differentiation) */}
@@ -4616,6 +4641,21 @@ export const ClassesWorkspace: React.FC = () => {
                                     title="Edit slot details, time, or video"
                                   >
                                     <Pencil className="size-3.5" />
+                                  </Button>
+                                )}
+
+                                {(canEdit || canCheckIn) && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setScanOccurrence(occ);
+                                    }}
+                                    className="h-7 w-7 p-0 text-muted-foreground hover:text-primary hover:bg-primary/5"
+                                    title="Scan pass — check member in / out"
+                                  >
+                                    <QrCode className="size-3.5" />
                                   </Button>
                                 )}
                               </div>
@@ -8135,6 +8175,31 @@ export const ClassesWorkspace: React.FC = () => {
           toast.success("Classes schedule updated from Excel!");
         }}
       />
+
+      {/* ID-based bulk schedule import */}
+      <BulkScheduleImportModal
+        open={bulkImportOpen}
+        onOpenChange={setBulkImportOpen}
+        onDone={() => {
+          queryClient.invalidateQueries({ queryKey: ["class-occurrences"] });
+          queryClient.invalidateQueries({ queryKey: ["calendar-occurrences"] });
+        }}
+      />
+
+      {/* Scan Pass — Check In / Out Modal */}
+      {scanOccurrence && (
+        <ClassPassScanModal
+          open={Boolean(scanOccurrence)}
+          onOpenChange={(open) => !open && setScanOccurrence(null)}
+          occurrenceId={scanOccurrence.id}
+          className={
+            scanOccurrence.template_name ||
+            scanOccurrence.class_name ||
+            "Class"
+          }
+          classDate={scanOccurrence.occurrence_date}
+        />
+      )}
 
       {/* Edit Class Slot Modal */}
       <Dialog
