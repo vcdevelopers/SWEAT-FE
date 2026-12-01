@@ -172,6 +172,45 @@ export interface PaginatedOrdersResponse {
   results: Order[];
 }
 
+export type RevenueKpiKey =
+  | 'gross_inflow'
+  | 'refunded'
+  | 'net_cash_flow'
+  | 'cash_inflow'
+  | 'online_inflow'
+  | 'outstanding_dues';
+
+export interface KpiDrilldownRow {
+  id: string;
+  reference_number: string;
+  order_number: string;
+  date: string;
+  customer_name: string;
+  customer_type: string;
+  member_number: string;
+  customer_phone: string;
+  customer_email: string;
+  branch_name: string;
+  program_name: string;
+  item_summary: string;
+  sold_by_name: string;
+  payment_mode: string;
+  status: string;
+  order_total: string;
+  paid_amount: string;
+  amount: string;
+}
+
+export interface KpiDrilldownResponse {
+  kpi: RevenueKpiKey;
+  label: string;
+  amount_label: string;
+  count: number;
+  page: number;
+  page_size: number;
+  results: KpiDrilldownRow[];
+}
+
 export interface PaymentLink {
   id: string;
   lead?: string;

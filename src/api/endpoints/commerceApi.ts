@@ -8,6 +8,8 @@ import {
   Order,
   OrderItem,
   PaginatedOrdersResponse,
+  KpiDrilldownResponse,
+  RevenueKpiKey,
   PaymentTransaction,
   Refund,
   MemberInvoice,
@@ -106,6 +108,20 @@ export const commerceApi = {
   async exportRevenueExcel(filters?: CommerceFilterParams): Promise<Blob> {
     const params = buildCommerceFilterParams(filters);
     return api.downloadBlob('/tenant/orders/export-revenue-excel/', { params });
+  },
+
+  async getKpiDrilldown(
+    kpi: RevenueKpiKey,
+    filters?: CommerceFilterParams
+  ): Promise<KpiDrilldownResponse> {
+    const params = { ...buildCommerceFilterParams(filters), kpi };
+    const res = await api.get<KpiDrilldownResponse>('/tenant/orders/kpi-drilldown/', { params });
+    return res.data;
+  },
+
+  async exportKpiExcel(kpi: RevenueKpiKey, filters?: CommerceFilterParams): Promise<Blob> {
+    const params = { ...buildCommerceFilterParams(filters), kpi };
+    return api.downloadBlob('/tenant/orders/export-kpi-excel/', { params });
   },
 
   async createOrder(data: Partial<Order> & { items_data?: any[] }): Promise<Order> {
