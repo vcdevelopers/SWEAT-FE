@@ -429,7 +429,9 @@ function PackagePickerStep({
               const homeUnits = homeEnt && !homeEnt.is_unlimited ? Math.round(Number(homeEnt.allocated_units || 0)) : 0;
               const crossUnits = crossEnt && !crossEnt.is_unlimited ? Math.round(Number(crossEnt.allocated_units || 0)) : 0;
               const otherUnits = otherSessionEnts.reduce((acc: number, e: any) => acc + (e.is_unlimited ? 0 : Math.round(Number(e.allocated_units || 0))), 0);
-              const totalSessions = homeUnits + crossUnits + otherUnits;
+              // Cross-branch (passport) sessions are dual-deducted from the home pool when used,
+              // so they are a sub-limit, not additional. The effective total = home/primary pool.
+              const totalSessions = homeUnits + otherUnits;
 
               let sessionsBadge: string | null = null;
               if (isUnlimited) {
@@ -494,7 +496,7 @@ function PackagePickerStep({
                     <div>
                       {homeUnits > 0 && crossUnits > 0 ? (
                         <span className="text-[10px] text-muted-foreground font-medium">
-                          {homeUnits} Home + {crossUnits} Cross
+                          incl. {crossUnits} cross-branch
                         </span>
                       ) : perSessionCost ? (
                         <span className="text-[10px] text-muted-foreground font-medium">
@@ -550,6 +552,9 @@ function PricingStep({
   const isUnlimited = quote.entitlements.some((e: any) => e.is_unlimited);
   const totalSessions = quote.entitlements.reduce((acc: number, e: any) => {
     if (e.is_unlimited) return acc;
+    // Cross-branch (passport) sessions are dual-deducted from the home pool on use,
+    // so they are a sub-limit, not additional — exclude them from the session total.
+    if (e.entitlement_type === 'CROSS_BRANCH_SESSION' || e.entitlement_type === 'CROSS_BRANCH') return acc;
     return acc + Math.round(Number(e.allocated_units || 0));
   }, 0);
   const sessionsBadge = isUnlimited ? 'Unlimited Sessions' : totalSessions > 0 ? `${totalSessions} Sessions` : null;
@@ -1276,6 +1281,9 @@ function TermsAndConditionsStep({
   const isUnlimited = quote.entitlements.some((e: any) => e.is_unlimited);
   const totalSessions = quote.entitlements.reduce((acc: number, e: any) => {
     if (e.is_unlimited) return acc;
+    // Cross-branch (passport) sessions are dual-deducted from the home pool on use,
+    // so they are a sub-limit, not additional — exclude them from the session total.
+    if (e.entitlement_type === 'CROSS_BRANCH_SESSION' || e.entitlement_type === 'CROSS_BRANCH') return acc;
     return acc + Math.round(Number(e.allocated_units || 0));
   }, 0);
   const sessionsBadge = isUnlimited ? 'Unlimited Sessions' : totalSessions > 0 ? `${totalSessions} Sessions` : null;
@@ -1441,6 +1449,9 @@ function ReviewStep({
   const isUnlimited = quote.entitlements.some((e: any) => e.is_unlimited);
   const totalSessions = quote.entitlements.reduce((acc: number, e: any) => {
     if (e.is_unlimited) return acc;
+    // Cross-branch (passport) sessions are dual-deducted from the home pool on use,
+    // so they are a sub-limit, not additional — exclude them from the session total.
+    if (e.entitlement_type === 'CROSS_BRANCH_SESSION' || e.entitlement_type === 'CROSS_BRANCH') return acc;
     return acc + Math.round(Number(e.allocated_units || 0));
   }, 0);
   const sessionsBadge = isUnlimited ? 'Unlimited Sessions' : totalSessions > 0 ? `${totalSessions} Sessions` : null;
