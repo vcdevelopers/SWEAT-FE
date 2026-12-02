@@ -6,9 +6,12 @@ import {
   type AllergiesStatus,
   type AssessmentSession,
   type DietaryPreference,
+  type GoalDiscoveryAnswers,
   type HealthScreeningData,
   type FunctionalTestsPayload,
+  type PrimaryObjection,
   type ProvenanceTag,
+  type ReadinessStage,
   type SymptomRecord,
 } from '@/api/endpoints/assessmentApi';
 
@@ -233,6 +236,14 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
   const [foodAllergiesText, setFoodAllergiesText] = useState('');
   const [foodsToAvoid, setFoodsToAvoid] = useState('');
   const [mealTimingNotes, setMealTimingNotes] = useState('');
+
+  // Phase 3: Motivational Discovery & Objection Guide
+  const [motivationWhy, setMotivationWhy] = useState('');
+  const [pastAttemptsSummary, setPastAttemptsSummary] = useState('');
+  const [readinessStage, setReadinessStage] = useState<ReadinessStage | ''>('');
+  const [goalDiscovery, setGoalDiscovery] = useState<GoalDiscoveryAnswers>({});
+  const [primaryObjection, setPrimaryObjection] = useState<PrimaryObjection>('NONE');
+  const [objectionNotes, setObjectionNotes] = useState('');
   const [consentPhotos, setConsentPhotos] = useState(false);
   const [consentAi, setConsentAi] = useState(false);
   const [consentSecondary, setConsentSecondary] = useState(false);
@@ -290,6 +301,12 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
           weekly_frequency_days: weeklyFrequency,
           perceived_barrier: perceivedBarrier,
           member_confidence_score: confidenceScore,
+          motivation_why: motivationWhy,
+          past_attempts_summary: pastAttemptsSummary,
+          readiness_stage: readinessStage,
+          goal_discovery_answers: goalDiscovery,
+          primary_objection: primaryObjection,
+          objection_notes: objectionNotes,
           ...extra,
         };
         const fresh = await assessmentApi.updateAssessment(activeSession.id, payload);
@@ -320,6 +337,12 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
       weeklyFrequency,
       perceivedBarrier,
       confidenceScore,
+      motivationWhy,
+      pastAttemptsSummary,
+      readinessStage,
+      goalDiscovery,
+      primaryObjection,
+      objectionNotes,
     ],
   );
 
@@ -570,6 +593,12 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     if (Array.isArray(a.food_allergies)) setFoodAllergiesText(a.food_allergies.join(', '));
     if (a.foods_to_avoid != null) setFoodsToAvoid(a.foods_to_avoid);
     if (a.meal_timing_notes != null) setMealTimingNotes(a.meal_timing_notes);
+    if (a.motivation_why != null) setMotivationWhy(a.motivation_why);
+    if (a.past_attempts_summary != null) setPastAttemptsSummary(a.past_attempts_summary);
+    if (a.readiness_stage != null) setReadinessStage(a.readiness_stage);
+    if (a.goal_discovery_answers) setGoalDiscovery(a.goal_discovery_answers);
+    if (a.primary_objection) setPrimaryObjection(a.primary_objection);
+    if (a.objection_notes != null) setObjectionNotes(a.objection_notes);
     const st = a.status;
     setCurrentStep(
       st === 'APPROVED' || st === 'CANCELLED' ? 'tv_display'
@@ -809,6 +838,10 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
             setCustomGoalOutcome={setCustomGoalOutcome} durationWeeks={durationWeeks} setDurationWeeks={setDurationWeeks}
             weeklyFrequency={weeklyFrequency} setWeeklyFrequency={setWeeklyFrequency} perceivedBarrier={perceivedBarrier}
             setPerceivedBarrier={setPerceivedBarrier} confidenceScore={confidenceScore} setConfidenceScore={setConfidenceScore}
+            motivationWhy={motivationWhy} setMotivationWhy={setMotivationWhy}
+            pastAttemptsSummary={pastAttemptsSummary} setPastAttemptsSummary={setPastAttemptsSummary}
+            readinessStage={readinessStage} setReadinessStage={setReadinessStage}
+            goalDiscovery={goalDiscovery} setGoalDiscovery={setGoalDiscovery}
             weightKg={weightKg} heightCm={heightCm} waistCm={waistCm}
             activityLevel={activityLevel}
             memberSex={normalizeSex(selectedMember?.gender || manualGender)}

@@ -492,6 +492,21 @@ export interface AssessmentSession {
   nutrition_consultation_booked?: boolean;
   nutrition_paid_membership?: string | null;
 
+  // Phase 3: Motivational Discovery, Objection Guide & CRM Sales Outcomes
+  motivation_why?: string;
+  past_attempts_summary?: string;
+  readiness_stage?: ReadinessStage | '';
+  goal_discovery_answers?: GoalDiscoveryAnswers;
+  primary_objection?: PrimaryObjection;
+  objection_notes?: string;
+  objection_guide?: ObjectionGuideCard[];
+  sales_outcome?: SalesOutcome;
+  sales_outcome_notes?: string;
+  sales_outcome_recorded_by_name?: string;
+  sales_outcome_recorded_at?: string | null;
+  sales_followup_date?: string | null;
+  sales_followup_task_id?: string | null;
+
   // Media
   photo_front_url?: string;
   photo_side_url?: string;
@@ -571,6 +586,47 @@ export type NutritionOnboardingStatus =
   | 'COMPLETED'
   | 'DECLINED'
   | 'CANCELLED';
+
+export type ReadinessStage =
+  | 'EXPLORING'
+  | 'READY_THIS_WEEK'
+  | 'NEEDS_TIME'
+  | 'PRICE_SENSITIVE';
+
+export type PrimaryObjection =
+  | 'NONE'
+  | 'PRICE'
+  | 'TIME'
+  | 'COMMITMENT'
+  | 'PAST_INJURY'
+  | 'NEEDS_SPOUSE_APPROVAL'
+  | 'OTHER';
+
+export type SalesOutcome =
+  | 'PENDING'
+  | 'CONVERTED_MEMBERSHIP'
+  | 'PAYMENT_PENDING'
+  | 'TRIAL_OR_CONSULT_BOOKED'
+  | 'FOLLOW_UP_SCHEDULED'
+  | 'DECLINED_PRICE'
+  | 'DECLINED_TIMING'
+  | 'NOT_INTERESTED';
+
+export interface GoalDiscoveryAnswers {
+  trying_duration?: string;
+  desired_outcome_change?: string;
+  preferred_format?: string;
+  time_preference?: string;
+  budget_comfort?: string;
+}
+
+export interface ObjectionGuideCard {
+  key: string;
+  title: string;
+  acknowledge: string;
+  reframe: string;
+  next_step: string;
+}
 
 export interface NutritionMealItem {
   food_item_id: string;
@@ -818,6 +874,12 @@ export const assessmentApi = {
           foods_to_avoid?: string;
           meal_timing_notes?: string;
           nutrition_followup_opt_in?: boolean;
+          motivation_why?: string;
+          past_attempts_summary?: string;
+          readiness_stage?: ReadinessStage | '';
+          goal_discovery_answers?: GoalDiscoveryAnswers;
+          primary_objection?: PrimaryObjection;
+          objection_notes?: string;
         }>
   ): Promise<AssessmentSession> {
     const res = await api.patch<AssessmentSession>(`/tenant/assessments/${id}/`, payload);
@@ -1002,6 +1064,20 @@ export const assessmentApi = {
     }
   ): Promise<AssessmentSession> {
     const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/nutrition/lifecycle/`, payload);
+    return res.data;
+  },
+
+  async recordSalesOutcome(
+    id: string,
+    payload: {
+      sales_outcome: SalesOutcome;
+      primary_objection?: PrimaryObjection;
+      objection_notes?: string;
+      sales_outcome_notes?: string;
+      followup_date?: string | null;
+    }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/sales-outcome/`, payload);
     return res.data;
   },
 };

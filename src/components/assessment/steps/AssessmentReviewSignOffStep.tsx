@@ -72,6 +72,7 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
   onPrev,
 }) => {
   const recPkg = session?.recommended_package;
+  const matrix = session?.capability_matrix || {};
 
   return (
     <div className="space-y-6">
@@ -91,6 +92,32 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span>Needs sign-off</span>
+        </div>
+      </div>
+
+      {/* Movement baseline */}
+      <div className="p-5 rounded-xl bg-card border border-border space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Movement baseline</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+          {Object.entries({
+            'Lower Body': matrix.lower_body,
+            'Upper Body': matrix.upper_body,
+            'Core': matrix.core,
+            'Balance': matrix.balance,
+            'Mobility': matrix.mobility,
+            'Cardio': matrix.cardiovascular,
+            'Functional': matrix.functional_movement,
+          }).map(([k, v]) => {
+            const assessed = !!v && v !== 'Not assessed';
+            return (
+              <div key={k} className="p-2.5 rounded-lg bg-muted border border-border text-center">
+                <span className="text-[10px] text-muted-foreground block uppercase font-bold">{k}</span>
+                <span className={`text-xs font-semibold ${assessed ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                  {v || 'Not assessed'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 

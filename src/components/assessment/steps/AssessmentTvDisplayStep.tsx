@@ -178,33 +178,85 @@ export const AssessmentTvDisplayStep: React.FC<AssessmentTvDisplayStepProps> = (
         </div>
       )}
 
-      {/* Capability Matrix */}
-      <div className="p-5 rounded-xl bg-card border border-border space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Movement baseline</h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
-          {/* A domain with no data reads "Not assessed". Defaulting to a flattering label
-              here would undo the backend's refusal to invent one. */}
-          {Object.entries({
-            'Lower Body': matrix.lower_body,
-            'Upper Body': matrix.upper_body,
-            'Core': matrix.core,
-            'Balance': matrix.balance,
-            'Mobility': matrix.mobility,
-            'Cardio': matrix.cardiovascular,
-            'Functional': matrix.functional_movement,
-          }).map(([k, v]) => {
-            const assessed = !!v && v !== 'Not assessed';
-            return (
-              <div key={k} className="p-2.5 rounded-lg bg-muted border border-border text-center">
-                <span className="text-[10px] text-muted-foreground block uppercase font-bold">{k}</span>
-                <span className={`text-xs font-semibold ${assessed ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
-                  {v || 'Not assessed'}
-                </span>
+      {/* Member-facing Commitment & Transformation Impact */}
+      {!isHalted && session && (() => {
+        const gd = session.goal_discovery_answers || {};
+        const desiredOutcome = gd.desired_outcome_change?.trim();
+        const tryingDuration = gd.trying_duration?.trim();
+        const preferredFormat = gd.preferred_format?.trim();
+        const timePref = gd.time_preference?.trim();
+        const pastTried = session.past_attempts_summary?.trim();
+        const barrier = session.perceived_barrier?.trim();
+        return (
+          <div className="p-5 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                <Sparkles className="w-4 h-4" />
+                <h3 className="text-xs font-bold uppercase tracking-wider">
+                  Your Commitment & What Changes
+                </h3>
               </div>
-            );
-          })}
-        </div>
-      </div>
+              {desiredOutcome && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                  Target Outcome: {desiredOutcome}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                  Your Why & Starting Point
+                </span>
+                <p className="text-xs font-semibold text-foreground leading-relaxed">
+                  {session.motivation_why?.trim()
+                    ? session.motivation_why
+                    : session.stated_goal_outcome?.trim() ||
+                      `Build momentum toward ${session.target_goal || 'your goal'}`}
+                </p>
+                {(tryingDuration || desiredOutcome) && (
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    {tryingDuration ? `After ${tryingDuration.toLowerCase()} of trying, ` : ''}
+                    {desiredOutcome
+                      ? `achieving this delivers lasting ${desiredOutcome.toLowerCase()}.`
+                      : 'your plan is now built around measurable progress.'}
+                  </p>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                  What Changes With Consistency
+                </span>
+                <p className="text-xs text-foreground leading-relaxed">
+                  Committing to{' '}
+                  <span className="font-semibold">
+                    {session.weekly_frequency_days || 3} coached sessions/week
+                  </span>
+                  {preferredFormat ? ` (${preferredFormat}${timePref ? `, ${timePref}` : ''})` : ''}
+                  {session.timeline_estimate?.estimated_days_display
+                    ? ` puts you on track for ${session.timeline_estimate.estimated_days_display}`
+                    : ' builds measurable strength, posture, and energy week by week'}
+                  {session.timeline_estimate?.milestones?.[0]?.label
+                    ? ` — hitting Checkpoint 1 at ${session.timeline_estimate.milestones[0].label}.`
+                    : '.'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                  How Your Team Supports You
+                </span>
+                <p className="text-xs text-foreground leading-relaxed">
+                  {barrier
+                    ? `Instead of ${pastTried ? `${pastTried.toLowerCase()} ` : 'going it alone '}getting derailed by ${barrier.toLowerCase()}, we structure your sessions with coach accountability${recPkg?.name ? ` inside ${recPkg.name}` : ''}.`
+                    : `Structured coaching, clear checkpoints, and accountability${recPkg?.name ? ` inside ${recPkg.name}` : ''} keep you consistent.`}
+                </p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Starting point beside the illustrated milestones, labelled as a simulation. */}
       {session?.id && (

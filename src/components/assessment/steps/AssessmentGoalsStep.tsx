@@ -3,7 +3,13 @@ import { Target, ArrowRight, ArrowLeft, Calendar, Clock, AlertCircle, Loader2 } 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { assessmentApi, type HealthScreeningData, type TimelineEstimate } from '@/api/endpoints/assessmentApi';
+import {
+  assessmentApi,
+  type GoalDiscoveryAnswers,
+  type HealthScreeningData,
+  type ReadinessStage,
+  type TimelineEstimate,
+} from '@/api/endpoints/assessmentApi';
 
 interface AssessmentGoalsStepProps {
   targetGoal: string;
@@ -18,6 +24,14 @@ interface AssessmentGoalsStepProps {
   setPerceivedBarrier: (val: string) => void;
   confidenceScore: number;
   setConfidenceScore: (val: number) => void;
+  motivationWhy?: string | undefined;
+  setMotivationWhy?: ((val: string) => void) | undefined;
+  pastAttemptsSummary?: string | undefined;
+  setPastAttemptsSummary?: ((val: string) => void) | undefined;
+  readinessStage?: ReadinessStage | '' | undefined;
+  setReadinessStage?: ((val: ReadinessStage | '') => void) | undefined;
+  goalDiscovery?: GoalDiscoveryAnswers | undefined;
+  setGoalDiscovery?: ((val: GoalDiscoveryAnswers) => void) | undefined;
   weightKg?: number | null | undefined;
   heightCm?: number | null | undefined;
   waistCm?: number | null | undefined;
@@ -69,6 +83,14 @@ export const AssessmentGoalsStep: React.FC<AssessmentGoalsStepProps> = ({
   setPerceivedBarrier,
   confidenceScore,
   setConfidenceScore,
+  motivationWhy = '',
+  setMotivationWhy,
+  pastAttemptsSummary = '',
+  setPastAttemptsSummary,
+  readinessStage = '',
+  setReadinessStage,
+  goalDiscovery = {},
+  setGoalDiscovery,
   weightKg = null,
   heightCm = null,
   waistCm = null,
@@ -466,16 +488,44 @@ export const AssessmentGoalsStep: React.FC<AssessmentGoalsStepProps> = ({
           </div>
         </div>
 
-        <div className="sm:col-span-2">
+        <div>
           <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
-            Main barrier
+            What has made it difficult?
           </label>
-          <Input
-            value={perceivedBarrier}
+          <select
+            value={
+              [
+                'Consistency',
+                'Time',
+                'Motivation',
+                'Injuries / pain',
+                'Program confusion',
+                'Nutrition',
+                'Travel',
+                'Stress',
+                'Sleep',
+                'Other',
+              ].includes(perceivedBarrier)
+                ? perceivedBarrier
+                : perceivedBarrier
+                ? 'Other'
+                : ''
+            }
             onChange={(e) => setPerceivedBarrier(e.target.value)}
-            placeholder="e.g. Busy work schedule, travel, or past knee injury"
-            className="h-10 bg-muted border-border text-xs text-foreground"
-          />
+            className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+          >
+            <option value="">Select main barrier...</option>
+            <option value="Consistency">Consistency</option>
+            <option value="Time">Time</option>
+            <option value="Motivation">Motivation</option>
+            <option value="Injuries / pain">Injuries / pain</option>
+            <option value="Program confusion">Program confusion</option>
+            <option value="Nutrition">Nutrition</option>
+            <option value="Travel">Travel</option>
+            <option value="Stress">Stress</option>
+            <option value="Sleep">Sleep</option>
+            <option value="Other">Other</option>
+          </select>
         </div>
 
         <div className="sm:col-span-2">
@@ -494,6 +544,177 @@ export const AssessmentGoalsStep: React.FC<AssessmentGoalsStepProps> = ({
             className="w-full accent-amber-500 cursor-pointer"
           />
         </div>
+
+        {/* Phase 3: Goal Discovery Questionnaire */}
+        {setGoalDiscovery && (
+          <>
+            <div>
+              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+                How long have you been trying?
+              </label>
+              <select
+                value={goalDiscovery.trying_duration ?? ''}
+                onChange={(e) => setGoalDiscovery({ ...goalDiscovery, trying_duration: e.target.value })}
+                className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+              >
+                <option value="">Select duration...</option>
+                <option value="Less than 1 month">Less than 1 month</option>
+                <option value="1–3 months">1–3 months</option>
+                <option value="3–6 months">3–6 months</option>
+                <option value="6–12 months">6–12 months</option>
+                <option value="1+ year">1+ year</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+                If you achieve this goal, what changes?
+              </label>
+              <select
+                value={goalDiscovery.desired_outcome_change ?? ''}
+                onChange={(e) => setGoalDiscovery({ ...goalDiscovery, desired_outcome_change: e.target.value })}
+                className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+              >
+                <option value="">Select outcome...</option>
+                <option value="Confidence">Confidence</option>
+                <option value="Energy">Energy</option>
+                <option value="Health">Health</option>
+                <option value="Performance">Performance</option>
+                <option value="Appearance">Appearance</option>
+                <option value="Daily function">Daily function</option>
+                <option value="Sport">Sport</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </>
+        )}
+
+        {setMotivationWhy && (
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              Why now? (Personal driver / event)
+            </label>
+            <Input
+              value={motivationWhy}
+              onChange={(e) => setMotivationWhy(e.target.value)}
+              placeholder="e.g. Upcoming wedding, more energy with family, doctor advised"
+              className="h-10 bg-muted border-border text-xs text-foreground"
+            />
+          </div>
+        )}
+
+        {setPastAttemptsSummary && (
+          <div>
+            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              What have you tried before?
+            </label>
+            <select
+              value={
+                [
+                  'Gym',
+                  'Home workouts',
+                  'Diet',
+                  'Personal trainer',
+                  'Group classes',
+                  'Fitness apps',
+                  'Sports',
+                  'Other',
+                ].includes(pastAttemptsSummary)
+                  ? pastAttemptsSummary
+                  : pastAttemptsSummary
+                  ? 'Other'
+                  : ''
+              }
+              onChange={(e) => setPastAttemptsSummary(e.target.value)}
+              className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+            >
+              <option value="">Select past approach...</option>
+              <option value="Gym">Gym</option>
+              <option value="Home workouts">Home workouts</option>
+              <option value="Diet">Diet</option>
+              <option value="Personal trainer">Personal trainer</option>
+              <option value="Group classes">Group classes</option>
+              <option value="Fitness apps">Fitness apps</option>
+              <option value="Sports">Sports</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        )}
+
+        {setReadinessStage && (
+          <div>
+            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              How ready do you feel?
+            </label>
+            <select
+              value={readinessStage}
+              onChange={(e) => setReadinessStage(e.target.value as ReadinessStage | '')}
+              className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+            >
+              <option value="">Select readiness...</option>
+              <option value="READY_THIS_WEEK">Ready to start</option>
+              <option value="NEEDS_TIME">Need a plan</option>
+              <option value="EXPLORING">Exploring</option>
+              <option value="PRICE_SENSITIVE">Unsure / budget question</option>
+            </select>
+          </div>
+        )}
+
+        {setGoalDiscovery && (
+          <>
+            <div>
+              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+                Preferred format
+              </label>
+              <select
+                value={goalDiscovery.preferred_format ?? ''}
+                onChange={(e) => setGoalDiscovery({ ...goalDiscovery, preferred_format: e.target.value })}
+                className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+              >
+                <option value="">Select format...</option>
+                <option value="Studio">Studio</option>
+                <option value="Hybrid">Hybrid</option>
+                <option value="Online">Online</option>
+                <option value="Home">Home</option>
+                <option value="Travel-friendly">Travel-friendly</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+                Preferred training time
+              </label>
+              <select
+                value={goalDiscovery.time_preference ?? ''}
+                onChange={(e) => setGoalDiscovery({ ...goalDiscovery, time_preference: e.target.value })}
+                className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+              >
+                <option value="">Select time...</option>
+                <option value="Morning">Morning</option>
+                <option value="Midday">Midday</option>
+                <option value="Evening">Evening</option>
+                <option value="Flexible">Flexible</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+                Budget / price comfort (optional)
+              </label>
+              <select
+                value={goalDiscovery.budget_comfort ?? ''}
+                onChange={(e) => setGoalDiscovery({ ...goalDiscovery, budget_comfort: e.target.value })}
+                className="w-full h-10 rounded-md bg-muted border border-border px-3 text-xs text-foreground"
+              >
+                <option value="">Skip / prefer not to say</option>
+                <option value="Prefer to discuss">Prefer to discuss</option>
+                <option value="Starter / value plan">Starter / value plan</option>
+                <option value="Standard studio plan">Standard studio plan</option>
+                <option value="Premium / 1-on-1 coaching">Premium / 1-on-1 coaching</option>
+              </select>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Navigation */}
