@@ -89,10 +89,25 @@ export const AssessmentTvDisplayStep: React.FC<AssessmentTvDisplayStepProps> = (
             <div className="text-sm font-semibold text-amber-600 dark:text-amber-400">{session?.target_goal || 'Posture Alignment'}</div>
           </div>
           <div>
-            <span className="text-xs text-muted-foreground block">Timeline</span>
-            <div className="text-xs text-muted-foreground">
-              {session?.target_timeline_weeks || 12} Weeks ({session?.weekly_frequency_days || 3}x weekly workouts)
+            <span className="text-xs text-muted-foreground block">Estimated Roadmap</span>
+            <div className="text-sm font-bold text-foreground">
+              {session?.timeline_estimate?.estimated_days_display ||
+                `${session?.target_timeline_weeks || 12} Weeks (${session?.weekly_frequency_days || 3}x weekly)`}
             </div>
+            {session?.timeline_estimate?.illustrative_range_display && (
+              <div className="text-[11px] text-muted-foreground">
+                Illustrative range: {session.timeline_estimate.illustrative_range_display}
+              </div>
+            )}
+            {session?.timeline_estimate?.milestones && session.timeline_estimate.milestones.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                {session.timeline_estimate.milestones.map((cp) => (
+                  <span key={cp.id} className="text-[10px] px-2 py-0.5 rounded bg-muted border border-border text-foreground font-medium">
+                    {cp.label}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

@@ -106,7 +106,46 @@ export interface CardiovascularTest {
 
 /** One input on a catalogue test. Drives a tablet form, so the kinds are deliberately few. */
 /** One generated milestone, with the verification that let it be shown. */
+export interface TimelineCheckpoint {
+  id: string;
+  order: number;
+  offset_days: number;
+  label: string;
+}
+
+export interface TimelineEstimate {
+  status?: 'ESTIMATED' | 'INSUFFICIENT_DATA' | 'ALREADY_ACHIEVED' | 'REVIEW_REQUIRED';
+  is_estimate: boolean;
+  basis: string;
+  estimation_method?: string | null;
+  goal: string;
+  goal_metric?: string;
+  weeks_low: number | null;
+  weeks_high: number | null;
+  days_low: number | null;
+  days_high: number | null;
+  planning_duration_days: number | null;
+  estimated_days_display: string | null;
+  illustrative_range_display?: string | null;
+  planned_deficit_kcal?: number | null;
+  committed_weeks?: number | null;
+  assumptions: string[];
+  missing_inputs?: string[];
+  limitations?: string[];
+  warnings?: string[];
+  milestones: TimelineCheckpoint[];
+  calculation_version?: string;
+  disclosure: string;
+  driver?: string;
+  change_required?: number;
+  unit?: string;
+}
+
 export interface TransformationMilestone {
+  id?: string;
+  order?: number;
+  offset_days?: number;
+  label?: string;
   url: string;
   waist_reduction_pct: number;
   verification: {
@@ -126,6 +165,7 @@ export interface TransformationPreview {
   is_simulation?: boolean;
   disclosure?: string;
   accepted_count?: number;
+  planning_duration_days?: number;
   milestones?: Record<string, TransformationMilestone>;
   rejected?: Record<string, string>;
   error?: string;
@@ -365,6 +405,12 @@ export interface AssessmentSession {
   preferred_training_style: string;
   target_goal: string;
   stated_goal_outcome?: string;
+  target_weight_kg?: number | null;
+  target_metric?: string;
+  baseline_value?: number | null;
+  target_value?: number | null;
+  target_unit?: string;
+  timeline_estimate?: TimelineEstimate | null;
   target_timeline_months: number;
   target_timeline_weeks: number;
   weekly_frequency_days: number;
@@ -490,6 +536,7 @@ export interface DisplayScreenSummary {
   stated_goal_outcome?: string;
   timeline_weeks?: number;
   timeline_months?: number;
+  timeline_estimate?: TimelineEstimate | null;
   capability_matrix?: CapabilityMatrix;
   recommended_package?: {
     name: string;
@@ -580,6 +627,10 @@ export const assessmentApi = {
     consent_notice_version?: string;
     consent_image_generation?: boolean;
     target_weight_kg?: number | null;
+    target_metric?: string;
+    baseline_value?: number | null;
+    target_value?: number | null;
+    target_unit?: string;
     agreed_first_milestone?: string;
     goal_review_date?: string;
   }): Promise<AssessmentSession> {
@@ -594,6 +645,11 @@ export const assessmentApi = {
       | Partial<{
           stated_goal_outcome?: string;
           target_goal?: string;
+          target_weight_kg?: number | null;
+          target_metric?: string;
+          baseline_value?: number | null;
+          target_value?: number | null;
+          target_unit?: string;
           target_timeline_weeks?: number;
           target_timeline_months?: number;
           weekly_frequency_days?: number;
@@ -654,6 +710,34 @@ export const assessmentApi = {
 
   async getTestLibrary(): Promise<AssessmentTestLibrary> {
     const res = await api.get<AssessmentTestLibrary>('/tenant/assessments/test-library/');
+    return res.data;
+  },
+
+  async estimateTimeline(
+    payload: {
+      target_goal: string;
+      current_weight_kg?: number | null;
+      target_weight_kg?: number | null;
+      current_height_cm?: number | null;
+      current_waist_cm?: number | null;
+      activity_level?: string;
+      member_sex?: string;
+      screening_outcome?: string;
+      health_screening?: HealthScreeningData;
+      target_metric?: string;
+      baseline_value?: number | null;
+      target_value?: number | null;
+      target_unit?: string;
+      weekly_frequency_days?: number;
+      committed_weeks?: number;
+    },
+    options?: { signal?: AbortSignal },
+  ): Promise<TimelineEstimate> {
+    const res = await api.post<TimelineEstimate>(
+      '/tenant/assessments/estimate-timeline/',
+      payload,
+      options?.signal ? { signal: options.signal } : {},
+    );
     return res.data;
   },
 

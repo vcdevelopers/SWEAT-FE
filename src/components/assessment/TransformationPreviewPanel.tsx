@@ -62,21 +62,41 @@ export const TransformationPreviewPanel: React.FC<TransformationPreviewPanelProp
     onError: (err: any) => toast.error(err?.data?.error || 'The preview could not be produced.'),
   });
 
-  const milestones = preview?.milestones || {};
-  const rejected = preview?.rejected || {};
+  const milestones = React.useMemo(() => preview?.milestones || {}, [preview?.milestones]);
+  const rejected = React.useMemo(() => preview?.rejected || {}, [preview?.rejected]);
   const hasAny = Object.keys(milestones).length > 0;
 
-  // Click-to-zoom: the morph change is subtle, so a full-size view (with prev/next through
-  // baseline → month 1/2/3) is the only way to actually see the difference.
+  // Support both dynamic checkpoints (`checkpoint_1..3`) and legacy `month_1..3` records.
+  const checkpointSlots = React.useMemo(() => {
+    const hasDynamic = ['checkpoint_1', 'checkpoint_2', 'checkpoint_3'].some(
+      (k) => milestones[k] || rejected[k],
+    );
+    if (hasDynamic) {
+      return [1, 2, 3].map((order) => {
+        const key = `checkpoint_${order}`;
+        const ms = milestones[key];
+        return {
+          key,
+          label: ms?.label || `Checkpoint ${order}`,
+        };
+      });
+    }
+    return [1, 2, 3].map((m) => ({
+      key: `month_${m}`,
+      label: `Month ${m}`,
+    }));
+  }, [milestones, rejected]);
+
+  // Click-to-zoom: the morph change is subtle, so a full-size view is the only way to see it.
   const viewable = React.useMemo(() => {
     const list: Array<{ url: string; label: string; sub?: string }> = [];
     if (baselineUrl) list.push({ url: resolveMediaUrl(baselineUrl), label: 'Starting point', sub: 'Measured today' });
-    [1, 2, 3].forEach((m) => {
-      const ms = (milestones as any)[`month_${m}`];
-      if (ms?.url) list.push({ url: resolveMediaUrl(ms.url), label: `Month ${m}`, sub: `Waist −${ms.waist_reduction_pct}% · illustrative` });
+    checkpointSlots.forEach(({ key, label }) => {
+      const ms = milestones[key];
+      if (ms?.url) list.push({ url: resolveMediaUrl(ms.url), label, sub: `Waist −${ms.waist_reduction_pct}% · illustrative` });
     });
     return list;
-  }, [baselineUrl, milestones]);
+  }, [baselineUrl, milestones, checkpointSlots]);
   const [zoomIndex, setZoomIndex] = React.useState<number | null>(null);
   const openZoom = (url?: string | null) => {
     if (!url) return;
@@ -152,17 +172,17 @@ export const TransformationPreviewPanel: React.FC<TransformationPreviewPanelProp
           <p className="text-[10px] text-muted-foreground">Measured today</p>
         </div>
 
-        {[1, 2, 3].map((month) => {
-          const milestone = milestones[`month_${month}`];
-          const rejection = rejected[`month_${month}`];
+        {checkpointSlots.map(({ key, label }) => {
+          const milestone = milestones[key];
+          const rejection = rejected[key];
           return (
-            <div key={month} className="bg-card rounded-2xl p-3 border border-border text-center space-y-2">
+            <div key={key} className="bg-card rounded-2xl p-3 border border-border text-center space-y-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                Month {month}
+                {label}
               </span>
               <div className="aspect-3/4 rounded-xl overflow-hidden bg-muted flex items-center justify-center">
                 {milestone ? (
-                  <img src={resolveMediaUrl(milestone.url)} alt={`Illustrative month ${month}`} onClick={() => openZoom(milestone.url)} className="w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" />
+                  <img src={resolveMediaUrl(milestone.url)} alt={`Illustrative ${label}`} onClick={() => openZoom(milestone.url)} className="w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" />
                 ) : (
                   <span className="text-[10px] text-muted-foreground px-2">
                     {rejection ? 'Discarded' : 'Not generated'}

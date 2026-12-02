@@ -82,6 +82,11 @@ interface AssessmentDraft {
   symptoms?: Record<string, SymptomRecord>;
   targetGoal?: string;
   customGoalOutcome?: string;
+  targetWeightKg?: number | null;
+  targetMetric?: string;
+  baselineValue?: number | null;
+  targetValue?: number | null;
+  targetUnit?: string;
   durationWeeks?: number;
   weeklyFrequency?: number;
   perceivedBarrier?: string;
@@ -207,6 +212,11 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
   // Goals
   const [targetGoal, setTargetGoal] = useState('POSTURE_ALIGNMENT');
   const [customGoalOutcome, setCustomGoalOutcome] = useState('');
+  const [targetWeightKg, setTargetWeightKg] = useState<number | null>(null);
+  const [targetMetric, setTargetMetric] = useState('');
+  const [baselineValue, setBaselineValue] = useState<number | null>(null);
+  const [targetValue, setTargetValue] = useState<number | null>(null);
+  const [targetUnit, setTargetUnit] = useState('');
   const [durationWeeks, setDurationWeeks] = useState<number>(12);
   const [weeklyFrequency, setWeeklyFrequency] = useState<number>(3);
   const [perceivedBarrier, setPerceivedBarrier] = useState('');
@@ -261,6 +271,11 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
           symptoms_and_safety_events: symptoms,
           target_goal: targetGoal,
           stated_goal_outcome: customGoalOutcome,
+          target_weight_kg: targetWeightKg,
+          target_metric: targetMetric,
+          baseline_value: baselineValue,
+          target_value: targetValue,
+          target_unit: targetUnit,
           target_timeline_weeks: durationWeeks,
           target_timeline_months: Math.max(1, Math.round(durationWeeks / 4.33)),
           weekly_frequency_days: weeklyFrequency,
@@ -287,6 +302,11 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
       symptoms,
       targetGoal,
       customGoalOutcome,
+      targetWeightKg,
+      targetMetric,
+      baselineValue,
+      targetValue,
+      targetUnit,
       durationWeeks,
       weeklyFrequency,
       perceivedBarrier,
@@ -356,6 +376,8 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
       assessment_type: assessmentType,
       training_experience: trainingExperience, current_activity_level: activityLevel,
       preferred_training_style: preferredStyle, target_goal: targetGoal, stated_goal_outcome: customGoalOutcome,
+      target_weight_kg: targetWeightKg, target_metric: targetMetric, baseline_value: baselineValue,
+      target_value: targetValue, target_unit: targetUnit,
       target_timeline_weeks: durationWeeks, target_timeline_months: Math.max(1, Math.round(durationWeeks / 4.33)),
       weekly_frequency_days: weeklyFrequency, perceived_barrier: perceivedBarrier,
       member_confidence_score: confidenceScore, user_notes: userNotes, health_screening: screeningAnswers,
@@ -417,6 +439,7 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     setLeadId(null); setManualEmail(''); setManualGender(''); setManualDob('');
     setMemberName(''); setMemberPhone('+91');
     setHeightCm(null); setWeightKg(null); setWaistCm(null); setRestingHr(null); setRestingBp('');
+    setTargetWeightKg(null); setTargetMetric(''); setBaselineValue(null); setTargetValue(null); setTargetUnit('');
     setMedicalClearanceReason(''); setMedicalClearanceFile(null); setMedicalClearanceDocUrl(null);
     setFunctionalTests({}); setSymptoms({}); setConsentBody(false); setConsentPhotos(false);
     setConsentAi(false); setConsentSecondary(false);
@@ -451,6 +474,11 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
         if (d.weightKg !== undefined) setWeightKg(d.weightKg);
         if (d.waistCm !== undefined) setWaistCm(d.waistCm);
         if (d.restingHr !== undefined) setRestingHr(d.restingHr);
+        if (d.targetWeightKg !== undefined) setTargetWeightKg(d.targetWeightKg ?? null);
+        if (d.targetMetric != null) setTargetMetric(d.targetMetric);
+        if (d.baselineValue !== undefined) setBaselineValue(d.baselineValue ?? null);
+        if (d.targetValue !== undefined) setTargetValue(d.targetValue ?? null);
+        if (d.targetUnit != null) setTargetUnit(d.targetUnit);
         if (d.restingBp != null) setRestingBp(d.restingBp);
         if (d.provenance) setProvenance(d.provenance);
         if (d.functionalTests) setFunctionalTests(d.functionalTests);
@@ -506,6 +534,11 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     if (a.assessment_type) setAssessmentType(a.assessment_type);
     if (a.target_goal) setTargetGoal(a.target_goal);
     if (a.stated_goal_outcome != null) setCustomGoalOutcome(a.stated_goal_outcome);
+    if (a.target_weight_kg !== undefined) setTargetWeightKg(a.target_weight_kg ?? null);
+    if (a.target_metric != null) setTargetMetric(a.target_metric);
+    if (a.baseline_value !== undefined) setBaselineValue(a.baseline_value ?? null);
+    if (a.target_value !== undefined) setTargetValue(a.target_value ?? null);
+    if (a.target_unit != null) setTargetUnit(a.target_unit);
     if (a.consent_body_measurements != null) setConsentBody(a.consent_body_measurements);
     if (a.consent_movement_photos != null) setConsentPhotos(a.consent_movement_photos);
     if (a.consent_ai_analysis != null) setConsentAi(a.consent_ai_analysis);
@@ -564,7 +597,8 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
         screeningAnswers, screeningOutcome, screeningCoachNotes,
         heightCm, weightKg, waistCm, restingHr, restingBp, provenance,
         functionalTests, symptoms,
-        targetGoal, customGoalOutcome, durationWeeks, weeklyFrequency, perceivedBarrier, confidenceScore,
+        targetGoal, customGoalOutcome, targetWeightKg, targetMetric, baselineValue, targetValue, targetUnit,
+        durationWeeks, weeklyFrequency, perceivedBarrier, confidenceScore,
         consentBody, consentPhotos, consentAi, consentSecondary, consentImageGeneration,
         memberAcknowledged, memberAcknowledgementName, coachSignOffName, agreedFirstMilestone,
         goalReviewDate, coachStrengths, coachAreasToDevelop, workoutPrescription, dietPrescription,
@@ -760,6 +794,16 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
             setCustomGoalOutcome={setCustomGoalOutcome} durationWeeks={durationWeeks} setDurationWeeks={setDurationWeeks}
             weeklyFrequency={weeklyFrequency} setWeeklyFrequency={setWeeklyFrequency} perceivedBarrier={perceivedBarrier}
             setPerceivedBarrier={setPerceivedBarrier} confidenceScore={confidenceScore} setConfidenceScore={setConfidenceScore}
+            weightKg={weightKg} heightCm={heightCm} waistCm={waistCm}
+            activityLevel={activityLevel}
+            memberSex={normalizeSex(selectedMember?.gender || manualGender)}
+            screeningOutcome={screeningOutcome}
+            healthScreening={screeningAnswers}
+            targetWeightKg={targetWeightKg} setTargetWeightKg={setTargetWeightKg}
+            targetMetric={targetMetric} setTargetMetric={setTargetMetric}
+            baselineValue={baselineValue} setBaselineValue={setBaselineValue}
+            targetValue={targetValue} setTargetValue={setTargetValue}
+            targetUnit={targetUnit} setTargetUnit={setTargetUnit}
             onPrev={() => setCurrentStep('movement')}
             onNext={async () => {
               if (!activeSession) {

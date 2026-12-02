@@ -125,6 +125,70 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
         </div>
       </div>
 
+      {/* Goal Roadmap & Calorie Summary */}
+      {(session?.timeline_estimate || session?.vitals?.daily_calorie_target) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {session?.timeline_estimate && (
+            <div className="p-4 rounded-xl bg-card border border-border space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                Goal Roadmap
+              </div>
+              <div className="text-xl font-black text-foreground">
+                {session.timeline_estimate.estimated_days_display || 'Needs measurable target'}
+              </div>
+              {session.timeline_estimate.illustrative_range_display && (
+                <div className="text-[11px] text-muted-foreground">
+                  Illustrative planning range: {session.timeline_estimate.illustrative_range_display}
+                  {session.timeline_estimate.estimation_method
+                    ? ` · ${session.timeline_estimate.estimation_method.replace(/_/g, ' ')}`
+                    : ''}
+                </div>
+              )}
+              {session.timeline_estimate.milestones && session.timeline_estimate.milestones.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {session.timeline_estimate.milestones.map((cp) => (
+                    <div key={cp.id} className="rounded-lg bg-muted/70 border border-border px-2 py-1.5 text-center">
+                      <span className="text-[10px] text-muted-foreground block">Checkpoint {cp.order}</span>
+                      <span className="text-xs font-bold text-foreground">{cp.label}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {session.timeline_estimate.disclosure && (
+                <p className="text-[10px] text-muted-foreground italic">{session.timeline_estimate.disclosure}</p>
+              )}
+            </div>
+          )}
+
+          {session?.vitals?.daily_calorie_target && (
+            <div className="p-4 rounded-xl bg-card border border-border space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Daily Nutrition Targets
+              </div>
+              <div className="text-xl font-black text-foreground">
+                {session.vitals.daily_calorie_target} kcal / day
+              </div>
+              {session.vitals.macros && (
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-lg bg-muted/70 border border-border px-2 py-1.5">
+                    <span className="text-[10px] text-muted-foreground block">Protein</span>
+                    <span className="text-xs font-bold text-foreground">{session.vitals.macros.protein_g ?? '—'}g</span>
+                  </div>
+                  <div className="rounded-lg bg-muted/70 border border-border px-2 py-1.5">
+                    <span className="text-[10px] text-muted-foreground block">Carbs</span>
+                    <span className="text-xs font-bold text-foreground">{session.vitals.macros.carbs_g ?? '—'}g</span>
+                  </div>
+                  <div className="rounded-lg bg-muted/70 border border-border px-2 py-1.5">
+                    <span className="text-[10px] text-muted-foreground block">Fat</span>
+                    <span className="text-xs font-bold text-foreground">{session.vitals.macros.fat_g ?? '—'}g</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Recommended Catalog Package Card */}
       {recPkg && (
         <div className="p-5 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card space-y-3">
