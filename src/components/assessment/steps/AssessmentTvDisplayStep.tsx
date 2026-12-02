@@ -132,6 +132,52 @@ export const AssessmentTvDisplayStep: React.FC<AssessmentTvDisplayStepProps> = (
         </div>
       </div>
 
+      {/* Approved 15-Day Nutrition Summary (privacy-safe: excludes allergies & review notes) */}
+      {session?.nutrition_plan_status === 'APPROVED' && session?.fifteen_day_nutrition_plan && (
+        <div className="p-5 rounded-xl bg-card border border-border space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
+              15-Day Starter Nutrition Targets
+            </h3>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+              {session.fifteen_day_nutrition_plan.dietary_preference}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="p-2.5 rounded-lg bg-muted border border-border text-center">
+              <span className="text-[10px] text-muted-foreground block uppercase font-bold">Calories</span>
+              <span className="text-xs font-semibold text-foreground">
+                {session.fifteen_day_nutrition_plan.daily_target?.calories ?? '—'} kcal
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-muted border border-border text-center">
+              <span className="text-[10px] text-muted-foreground block uppercase font-bold">Protein</span>
+              <span className="text-xs font-semibold text-foreground">
+                {session.fifteen_day_nutrition_plan.daily_target?.protein_g ?? '—'}g
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-muted border border-border text-center">
+              <span className="text-[10px] text-muted-foreground block uppercase font-bold">Carbs</span>
+              <span className="text-xs font-semibold text-foreground">
+                {session.fifteen_day_nutrition_plan.daily_target?.carbs_g ?? '—'}g
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-muted border border-border text-center">
+              <span className="text-[10px] text-muted-foreground block uppercase font-bold">Fat</span>
+              <span className="text-xs font-semibold text-foreground">
+                {session.fifteen_day_nutrition_plan.daily_target?.fat_g ?? '—'}g
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-muted border border-border text-center">
+              <span className="text-[10px] text-muted-foreground block uppercase font-bold">Water</span>
+              <span className="text-xs font-semibold text-foreground">
+                {session.fifteen_day_nutrition_plan.daily_target?.hydration_liters ?? '—'} L
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Capability Matrix */}
       <div className="p-5 rounded-xl bg-card border border-border space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Movement baseline</h3>

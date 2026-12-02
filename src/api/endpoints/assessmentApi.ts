@@ -471,6 +471,27 @@ export interface AssessmentSession {
   diet_prescription?: string;
   reassessment_interval_weeks?: number;
 
+  // Phase 2: Reviewed 15-Day Nutrition Onboarding
+  dietary_preference?: DietaryPreference;
+  allergies_status?: AllergiesStatus;
+  food_allergies?: string[];
+  foods_to_avoid?: string;
+  meal_timing_notes?: string;
+  nutrition_plan_status?: NutritionPlanStatus;
+  fifteen_day_nutrition_plan?: FifteenDayNutritionPlan | null;
+  nutrition_plan_reviewed_by?: string | null;
+  nutrition_plan_reviewed_by_name?: string;
+  nutrition_plan_reviewed_at?: string | null;
+  nutrition_plan_review_notes?: string;
+  nutrition_onboarding_status?: NutritionOnboardingStatus;
+  nutrition_onboarding_started_at?: string | null;
+  nutrition_onboarding_end_date?: string | null;
+  nutrition_onboarding_checkins?: NutritionCheckin[];
+  nutrition_followup_opt_in?: boolean;
+  nutrition_followup_task_id?: string | null;
+  nutrition_consultation_booked?: boolean;
+  nutrition_paid_membership?: string | null;
+
   // Media
   photo_front_url?: string;
   photo_side_url?: string;
@@ -526,6 +547,107 @@ export interface TestProgressionRecord {
   updated_at: string;
 }
 
+export type DietaryPreference =
+  | 'VEGETARIAN'
+  | 'NON_VEGETARIAN'
+  | 'VEGAN'
+  | 'EGGETARIAN'
+  | 'OTHER';
+
+export type AllergiesStatus = 'UNKNOWN' | 'NONE_REPORTED' | 'HAS_ALLERGIES';
+
+export type NutritionPlanStatus =
+  | 'NOT_GENERATED'
+  | 'DRAFT'
+  | 'REVIEW_REQUIRED'
+  | 'APPROVED'
+  | 'NEEDS_CHANGES';
+
+export type NutritionOnboardingStatus =
+  | 'NOT_OFFERED'
+  | 'OFFERED'
+  | 'ACCEPTED'
+  | 'ACTIVE'
+  | 'COMPLETED'
+  | 'DECLINED'
+  | 'CANCELLED';
+
+export interface NutritionMealItem {
+  food_item_id: string;
+  name: string;
+  portion_g: number;
+  serving_label: string;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number;
+  provenance: string;
+}
+
+export interface NutritionMealSlot {
+  slot: string;
+  slot_label: string;
+  items: NutritionMealItem[];
+  slot_totals: {
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  };
+}
+
+export interface NutritionDayPlan {
+  day: number;
+  meals: NutritionMealSlot[];
+  day_totals: {
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  };
+}
+
+export interface FifteenDayNutritionPlan {
+  plan_version?: string;
+  status?: string;
+  reason?: string;
+  generated_at?: string;
+  generation_source?: string;
+  dietary_preference?: string;
+  allergies_status?: string;
+  daily_target?: {
+    calories: number;
+    protein_g?: number | null;
+    carbs_g?: number | null;
+    fat_g?: number | null;
+    fiber_g?: number | null;
+    hydration_liters?: number | null;
+  };
+  review_reasons?: string[];
+  disclaimer?: string;
+  days?: NutritionDayPlan[];
+}
+
+export interface NutritionCheckin {
+  day: number;
+  note: string;
+  logged_at: string;
+  logged_by?: string;
+}
+
+export interface FoodSearchItem {
+  id: string;
+  name: string;
+  category: string;
+  dietary_tags: string[];
+  calories_per_100g: number;
+  protein_per_100g: number;
+  carbs_per_100g: number;
+  fat_per_100g: number;
+  provenance: string;
+}
+
 export interface DisplayScreenSummary {
   id: string;
   status: string;
@@ -544,6 +666,19 @@ export interface DisplayScreenSummary {
     price: number;
     reason?: string;
   };
+  nutrition_summary?: {
+    status: string;
+    dietary_preference?: string;
+    daily_target?: {
+      calories?: number;
+      protein_g?: number | null;
+      carbs_g?: number | null;
+      fat_g?: number | null;
+      fiber_g?: number | null;
+      hydration_liters?: number | null;
+    };
+    disclaimer?: string;
+  } | null;
 }
 
 /**
@@ -677,6 +812,12 @@ export const assessmentApi = {
           consent_notice_version?: string;
           consent_image_generation?: boolean;
           member_acknowledged_at?: string;
+          dietary_preference?: DietaryPreference;
+          allergies_status?: AllergiesStatus;
+          food_allergies?: string[];
+          foods_to_avoid?: string;
+          meal_timing_notes?: string;
+          nutrition_followup_opt_in?: boolean;
         }>
   ): Promise<AssessmentSession> {
     const res = await api.patch<AssessmentSession>(`/tenant/assessments/${id}/`, payload);
@@ -827,6 +968,40 @@ export const assessmentApi = {
     payload: { next_variation: string; criteria_met_notes?: string | undefined; review_date?: string | undefined }
   ): Promise<TestProgressionRecord> {
     const res = await api.post<TestProgressionRecord>(`/tenant/assessment-progressions/${id}/approve/`, payload);
+    return res.data;
+  },
+
+  async searchFoods(query = ''): Promise<{ results: FoodSearchItem[] }> {
+    const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+    const res = await api.get<{ results: FoodSearchItem[] }>(`/tenant/assessments/food-search/${qs}`);
+    return res.data;
+  },
+
+  async generateNutrition(id: string, payload: { use_ai?: boolean } = {}): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/nutrition/generate/`, payload);
+    return res.data;
+  },
+
+  async reviewNutrition(
+    id: string,
+    payload: { decision: 'APPROVED' | 'NEEDS_CHANGES'; review_notes?: string }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/nutrition/review/`, payload);
+    return res.data;
+  },
+
+  async transitionNutritionOnboarding(
+    id: string,
+    payload: {
+      target_status?: Exclude<NutritionOnboardingStatus, 'NOT_OFFERED'>;
+      checkin_note?: string;
+      checkin_day?: number;
+      followup_opt_in?: boolean;
+      consultation_booked?: boolean;
+      paid_membership_id?: string | null;
+    }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/nutrition/lifecycle/`, payload);
     return res.data;
   },
 };

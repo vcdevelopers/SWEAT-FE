@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   assessmentApi,
+  type AllergiesStatus,
   type AssessmentSession,
+  type DietaryPreference,
   type HealthScreeningData,
   type FunctionalTestsPayload,
   type ProvenanceTag,
@@ -224,6 +226,13 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
 
   // Consents & Sign-off
   const [consentBody, setConsentBody] = useState(false);
+
+  // Phase 2: Nutrition Intake State
+  const [dietaryPreference, setDietaryPreference] = useState<DietaryPreference>('NON_VEGETARIAN');
+  const [allergiesStatus, setAllergiesStatus] = useState<AllergiesStatus>('UNKNOWN');
+  const [foodAllergiesText, setFoodAllergiesText] = useState('');
+  const [foodsToAvoid, setFoodsToAvoid] = useState('');
+  const [mealTimingNotes, setMealTimingNotes] = useState('');
   const [consentPhotos, setConsentPhotos] = useState(false);
   const [consentAi, setConsentAi] = useState(false);
   const [consentSecondary, setConsentSecondary] = useState(false);
@@ -409,7 +418,8 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
       await syncAssessmentToServer();
       return assessmentApi.approveAndSend(activeSession.id, {
         coach_notes: `${coachStrengths} | ${coachAreasToDevelop}`.trim(),
-        workout_prescription: workoutPrescription, diet_prescription: dietPrescription,
+        workout_prescription: workoutPrescription,
+        diet_prescription: activeSession.diet_prescription || dietPrescription,
         reassessment_interval_weeks: reassessmentWeeks,
         member_acknowledgement_name: memberAcknowledgementName,
         coach_sign_off_name: coachSignOffName,
@@ -555,6 +565,11 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     setMedicalClearanceDocUrl(a.medical_clearance_document_url ?? null);
     setMedicalClearanceFile(null);
     if (a.health_screening) setScreeningAnswers(a.health_screening);
+    if (a.dietary_preference) setDietaryPreference(a.dietary_preference);
+    if (a.allergies_status) setAllergiesStatus(a.allergies_status);
+    if (Array.isArray(a.food_allergies)) setFoodAllergiesText(a.food_allergies.join(', '));
+    if (a.foods_to_avoid != null) setFoodsToAvoid(a.foods_to_avoid);
+    if (a.meal_timing_notes != null) setMealTimingNotes(a.meal_timing_notes);
     const st = a.status;
     setCurrentStep(
       st === 'APPROVED' || st === 'CANCELLED' ? 'tv_display'
@@ -817,20 +832,20 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
         )}
         {currentStep === 'review' && (
           <AssessmentReviewSignOffStep
-            session={activeSession} capabilityMatrix={activeSession?.capability_matrix || {}}
+            session={activeSession}
             consentBody={consentBody} setConsentBody={setConsentBody} consentPhotos={consentPhotos} setConsentPhotos={setConsentPhotos}
-            consentAi={consentAi} setConsentAi={setConsentAi} consentSecondary={consentSecondary} setConsentSecondary={setConsentSecondary}
-            memberAcknowledged={memberAcknowledged} setMemberAcknowledged={setMemberAcknowledged}
-            coachStrengths={coachStrengths} setCoachStrengths={setCoachStrengths} coachAreasToDevelop={coachAreasToDevelop}
-            setCoachAreasToDevelop={setCoachAreasToDevelop} workoutPrescription={workoutPrescription}
-            setWorkoutPrescription={setWorkoutPrescription} dietPrescription={dietPrescription}
-            setDietPrescription={setDietPrescription} reassessmentWeeks={reassessmentWeeks} setReassessmentWeeks={setReassessmentWeeks}
+            consentAi={consentAi} setConsentAi={setConsentAi}
+            reassessmentWeeks={reassessmentWeeks} setReassessmentWeeks={setReassessmentWeeks}
             consentImageGeneration={consentImageGeneration}
             setConsentImageGeneration={(v: boolean) => { setConsentImageGeneration(v); persistConsents({ consent_image_generation: v }); }}
             memberAcknowledgementName={memberAcknowledgementName} setMemberAcknowledgementName={setMemberAcknowledgementName}
             coachSignOffName={coachSignOffName} setCoachSignOffName={setCoachSignOffName}
-            agreedFirstMilestone={agreedFirstMilestone} setAgreedFirstMilestone={setAgreedFirstMilestone}
-            goalReviewDate={goalReviewDate} setGoalReviewDate={setGoalReviewDate}
+            dietaryPreference={dietaryPreference} setDietaryPreference={setDietaryPreference}
+            allergiesStatus={allergiesStatus} setAllergiesStatus={setAllergiesStatus}
+            foodAllergiesText={foodAllergiesText} setFoodAllergiesText={setFoodAllergiesText}
+            foodsToAvoid={foodsToAvoid} setFoodsToAvoid={setFoodsToAvoid}
+            mealTimingNotes={mealTimingNotes} setMealTimingNotes={setMealTimingNotes}
+            onSessionUpdated={setActiveSession}
             isApproving={approveMutation.isPending} onApproveAndSignOff={() => approveMutation.mutate()} onPrev={() => setCurrentStep('goals')}
           />
         )}
