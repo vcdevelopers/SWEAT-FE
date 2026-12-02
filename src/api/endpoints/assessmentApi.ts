@@ -376,6 +376,10 @@ export interface AssessmentSession {
   health_screening?: HealthScreeningData;
   screening_outcome: string;
   screening_coach_notes?: string;
+  medical_clearance_reason?: string;
+  medical_clearance_document_url?: string | null;
+  medical_clearance_updated_at?: string | null;
+  medical_clearance_updated_by_name?: string;
 
   // Section 3: Vitals & Body Composition
   vitals?: VitalsData;
@@ -585,36 +589,39 @@ export const assessmentApi = {
 
   async updateAssessment(
     id: string,
-    payload: Partial<{
-      stated_goal_outcome?: string;
-      target_goal?: string;
-      target_timeline_weeks?: number;
-      target_timeline_months?: number;
-      weekly_frequency_days?: number;
-      preferred_training_style?: string;
-      health_screening?: HealthScreeningData;
-      screening_outcome?: string;
-      screening_coach_notes?: string;
-      measured_height_cm?: number | null;
-      measured_weight_kg?: number | null;
-      waist_circumference_cm?: number | null;
-      resting_heart_rate_bpm?: number | null;
-      resting_blood_pressure?: string;
-      functional_tests_payload?: FunctionalTestsPayload;
-      symptoms_and_safety_events?: Record<string, SymptomRecord>;
-      package_id?: string;
-      coach_strengths?: string;
-      coach_areas_to_develop?: string;
-      workout_prescription?: string;
-      diet_prescription?: string;
-      consent_body_measurements?: boolean;
-      consent_movement_photos?: boolean;
-      consent_ai_analysis?: boolean;
-      consent_secondary_use?: boolean;
-      consent_notice_version?: string;
-      consent_image_generation?: boolean;
-      member_acknowledged_at?: string;
-    }>
+    payload:
+      | FormData
+      | Partial<{
+          stated_goal_outcome?: string;
+          target_goal?: string;
+          target_timeline_weeks?: number;
+          target_timeline_months?: number;
+          weekly_frequency_days?: number;
+          preferred_training_style?: string;
+          health_screening?: HealthScreeningData;
+          screening_outcome?: string;
+          screening_coach_notes?: string;
+          medical_clearance_reason?: string;
+          measured_height_cm?: number | null;
+          measured_weight_kg?: number | null;
+          waist_circumference_cm?: number | null;
+          resting_heart_rate_bpm?: number | null;
+          resting_blood_pressure?: string;
+          functional_tests_payload?: FunctionalTestsPayload;
+          symptoms_and_safety_events?: Record<string, SymptomRecord>;
+          package_id?: string;
+          coach_strengths?: string;
+          coach_areas_to_develop?: string;
+          workout_prescription?: string;
+          diet_prescription?: string;
+          consent_body_measurements?: boolean;
+          consent_movement_photos?: boolean;
+          consent_ai_analysis?: boolean;
+          consent_secondary_use?: boolean;
+          consent_notice_version?: string;
+          consent_image_generation?: boolean;
+          member_acknowledged_at?: string;
+        }>
   ): Promise<AssessmentSession> {
     const res = await api.patch<AssessmentSession>(`/tenant/assessments/${id}/`, payload);
     return res.data;

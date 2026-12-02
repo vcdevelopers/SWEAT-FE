@@ -185,6 +185,10 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
   });
   const [screeningOutcome, setScreeningOutcome] = useState('CLEARED');
   const [screeningCoachNotes, setScreeningCoachNotes] = useState('');
+  const [medicalClearanceReason, setMedicalClearanceReason] = useState('');
+  const [medicalClearanceFile, setMedicalClearanceFile] = useState<File | null>(null);
+  const [medicalClearanceDocUrl, setMedicalClearanceDocUrl] = useState<string | null>(null);
+  const [isUpdatingSafetyGate, setIsUpdatingSafetyGate] = useState(false);
 
   // Vitals & Metrics (Empty Defaults)
   const [heightCm, setHeightCm] = useState<number | null>(null);
@@ -413,6 +417,7 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     setLeadId(null); setManualEmail(''); setManualGender(''); setManualDob('');
     setMemberName(''); setMemberPhone('+91');
     setHeightCm(null); setWeightKg(null); setWaistCm(null); setRestingHr(null); setRestingBp('');
+    setMedicalClearanceReason(''); setMedicalClearanceFile(null); setMedicalClearanceDocUrl(null);
     setFunctionalTests({}); setSymptoms({}); setConsentBody(false); setConsentPhotos(false);
     setConsentAi(false); setConsentSecondary(false);
   };
@@ -512,10 +517,15 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     if (a.resting_heart_rate_bpm != null) setRestingHr(a.resting_heart_rate_bpm);
     if (a.resting_blood_pressure) setRestingBp(a.resting_blood_pressure);
     if (a.screening_outcome) setScreeningOutcome(a.screening_outcome);
+    if (a.screening_coach_notes != null) setScreeningCoachNotes(a.screening_coach_notes);
+    if (a.medical_clearance_reason != null) setMedicalClearanceReason(a.medical_clearance_reason);
+    setMedicalClearanceDocUrl(a.medical_clearance_document_url ?? null);
+    setMedicalClearanceFile(null);
     if (a.health_screening) setScreeningAnswers(a.health_screening);
     const st = a.status;
     setCurrentStep(
-      st === 'APPROVED' || st === 'CANCELLED' || st === 'DEFERRED' ? 'tv_display'
+      st === 'APPROVED' || st === 'CANCELLED' ? 'tv_display'
+        : st === 'DEFERRED' ? 'safety_gate'
         : st === 'PENDING_REVIEW' ? 'review'
         : 'vitals',
     );
@@ -663,8 +673,15 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
             screeningAnswers={screeningAnswers} setScreeningAnswers={setScreeningAnswers}
             screeningOutcome={screeningOutcome} setScreeningOutcome={setScreeningOutcome}
             screeningCoachNotes={screeningCoachNotes} setScreeningCoachNotes={setScreeningCoachNotes}
+            sessionStatus={activeSession?.status}
+            medicalClearanceReason={medicalClearanceReason}
+            setMedicalClearanceReason={setMedicalClearanceReason}
+            medicalClearanceFile={medicalClearanceFile}
+            setMedicalClearanceFile={setMedicalClearanceFile}
+            medicalClearanceDocUrl={medicalClearanceDocUrl}
+            isSaving={isUpdatingSafetyGate}
             onPrev={() => setCurrentStep('intake')}
-            onNext={() => {
+            onNext={async () => {
               // The record is created once screening is done, whatever the outcome. It used
               // to be created only when screening deferred or stopped, so on the normal
               // cleared path there was no assessment to attach anything to: captures could
@@ -672,7 +689,42 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
               if (activeSession) {
                 const halted = screeningOutcome === 'DEFER_MEDICAL_CLEARANCE'
                   || screeningOutcome === 'STOPPED_SAFETY_CONCERNS';
-                setCurrentStep(halted ? 'tv_display' : 'vitals');
+                const wasHalted = activeSession.status === 'DEFERRED' || activeSession.status === 'CANCELLED';
+                setIsUpdatingSafetyGate(true);
+                try {
+                  let payload: Parameters<typeof assessmentApi.updateAssessment>[1];
+                  if (medicalClearanceFile) {
+                    const fd = new FormData();
+                    fd.append('health_screening', JSON.stringify(screeningAnswers));
+                    fd.append('screening_outcome', screeningOutcome);
+                    fd.append('screening_coach_notes', screeningCoachNotes);
+                    fd.append('medical_clearance_reason', medicalClearanceReason.trim());
+                    fd.append('medical_clearance_document', medicalClearanceFile);
+                    payload = fd;
+                  } else {
+                    payload = {
+                      health_screening: screeningAnswers,
+                      screening_outcome: screeningOutcome,
+                      screening_coach_notes: screeningCoachNotes,
+                      ...(medicalClearanceReason.trim()
+                        ? { medical_clearance_reason: medicalClearanceReason.trim() }
+                        : {}),
+                    };
+                  }
+                  const fresh = await assessmentApi.updateAssessment(activeSession.id, payload);
+                  setActiveSession(fresh);
+                  setMedicalClearanceDocUrl(fresh.medical_clearance_document_url ?? null);
+                  setMedicalClearanceFile(null);
+                  queryClient.invalidateQueries({ queryKey: ['assessments'] });
+                  if (wasHalted && !halted) {
+                    toast.success('Medical clearance recorded. Assessment reopened for physical testing.');
+                  }
+                  setCurrentStep(halted ? 'tv_display' : 'vitals');
+                } catch (err: unknown) {
+                  toast.error(extractApiError(err, 'Could not update safety gate clearance.'));
+                } finally {
+                  setIsUpdatingSafetyGate(false);
+                }
               } else {
                 startSessionMutation.mutate();
               }
@@ -739,7 +791,11 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
           />
         )}
         {currentStep === 'tv_display' && (
-          <AssessmentTvDisplayStep session={activeSession} onNewSession={resetAll} />
+          <AssessmentTvDisplayStep
+            session={activeSession}
+            onNewSession={resetAll}
+            onReturnToSafetyGate={() => setCurrentStep('safety_gate')}
+          />
         )}
     </>
   );

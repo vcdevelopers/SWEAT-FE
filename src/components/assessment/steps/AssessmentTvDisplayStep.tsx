@@ -1,5 +1,5 @@
 import React from 'react';
-import { Tv, Sparkles, CheckCircle2, RotateCcw, Package as PackageIcon, Target } from 'lucide-react';
+import { Tv, Sparkles, CheckCircle2, RotateCcw, Package as PackageIcon, Target, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TransformationPreviewPanel } from '../TransformationPreviewPanel';
 import type { AssessmentSession } from '@/api/endpoints/assessmentApi';
@@ -7,39 +7,70 @@ import type { AssessmentSession } from '@/api/endpoints/assessmentApi';
 interface AssessmentTvDisplayStepProps {
   session: AssessmentSession | null;
   onNewSession: () => void;
+  onReturnToSafetyGate?: (() => void) | undefined;
 }
 
 export const AssessmentTvDisplayStep: React.FC<AssessmentTvDisplayStepProps> = ({
   session,
   onNewSession,
+  onReturnToSafetyGate,
 }) => {
   const recPkg = session?.recommended_package;
   const matrix = session?.capability_matrix || {};
+  const isHalted = session?.status === 'DEFERRED' || session?.status === 'CANCELLED';
 
   return (
     <div className="space-y-6">
       {/* Mirror Mode Banner */}
-      <div className="p-6 rounded-2xl bg-gradient-to-br from-card via-card to-amber-500/10 border border-amber-500/30 text-center space-y-3 shadow-2xl">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
-          <CheckCircle2 className="w-4 h-4" />
-          <span>Approved</span>
-        </div>
-        <h2 className="text-2xl font-black text-foreground tracking-tight">
-          Studio screen ready
-        </h2>
-        <p className="text-xs text-muted-foreground max-w-lg mx-auto">
-          Enter this code on the studio screen to show the report.
-        </p>
-
-        {session?.pairing_code && (
-          <div className="inline-block py-3 px-6 rounded-xl bg-background border border-border shadow-inner">
-            <span className="text-xs text-muted-foreground block mb-1">Pairing code</span>
-            <span className="text-3xl font-mono font-bold tracking-widest text-amber-600 dark:text-amber-400">
-              {session.pairing_code}
-            </span>
+      {isHalted ? (
+        <div className="p-6 rounded-2xl bg-gradient-to-br from-card via-card to-destructive/10 border border-destructive/30 text-center space-y-3 shadow-2xl">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-destructive/10 border border-destructive/20 text-destructive text-xs font-semibold">
+            <AlertTriangle className="w-4 h-4" />
+            <span>{session?.status === 'DEFERRED' ? 'Deferred — Medical Clearance Required' : 'Cancelled — Safety Concerns'}</span>
           </div>
-        )}
-      </div>
+          <h2 className="text-2xl font-black text-foreground tracking-tight">
+            Physical testing halted
+          </h2>
+          <p className="text-xs text-muted-foreground max-w-lg mx-auto">
+            Update the Health & Readiness decision with a clearance reason and optional doctor NOC or member agreement to resume testing.
+          </p>
+          {onReturnToSafetyGate && (
+            <div className="pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onReturnToSafetyGate}
+                className="text-xs gap-1.5"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Update Safety & Clearance</span>
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="p-6 rounded-2xl bg-gradient-to-br from-card via-card to-amber-500/10 border border-amber-500/30 text-center space-y-3 shadow-2xl">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Approved</span>
+          </div>
+          <h2 className="text-2xl font-black text-foreground tracking-tight">
+            Studio screen ready
+          </h2>
+          <p className="text-xs text-muted-foreground max-w-lg mx-auto">
+            Enter this code on the studio screen to show the report.
+          </p>
+
+          {session?.pairing_code && (
+            <div className="inline-block py-3 px-6 rounded-xl bg-background border border-border shadow-inner">
+              <span className="text-xs text-muted-foreground block mb-1">Pairing code</span>
+              <span className="text-3xl font-mono font-bold tracking-widest text-amber-600 dark:text-amber-400">
+                {session.pairing_code}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Presentation Summary Card */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
