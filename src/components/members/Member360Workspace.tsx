@@ -1363,7 +1363,7 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
                         {(() => {
                           const passEnt = sanitizedEntitlements.find((e) => e.normKey === 'PASSPORT');
                           const consumed = passEnt ? Math.round(Number(passEnt.consumed || 0)) : Number(resolvedPassport?.passport_consumed ?? 0);
-                          const allocated = passEnt?.allocated != null ? Math.round(Number(passEnt.allocated)) : (Number(resolvedPassport?.passport_allowed ?? 28) || 28);
+                          const allocated = passEnt?.allocated != null ? Math.round(Number(passEnt.allocated)) : (Number(resolvedPassport?.passport_allowed ?? 0) || 0);
                           const remaining = header.cross_branch_sessions_remaining;
 
                           return (
