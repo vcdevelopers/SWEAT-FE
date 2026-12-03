@@ -620,6 +620,74 @@ export interface GoalDiscoveryAnswers {
   budget_comfort?: string;
 }
 
+export interface MemberPortalAssessmentReport {
+  id: string;
+  status: string;
+  assessment_type: string;
+  assessment_type_display: string;
+  member_name: string;
+  branch_name: string;
+  conducted_by_name: string;
+  reviewed_at: string | null;
+  created_at: string;
+  vitals: {
+    height_cm: number | null;
+    weight_kg: number | null;
+    waist_cm: number | null;
+    bmi: number | null;
+    resting_hr_bpm: number | null;
+    resting_bp: string;
+  };
+  posture_score: number | null;
+  capability_matrix: CapabilityMatrix;
+  target_goal: string;
+  target_goal_display: string;
+  stated_goal_outcome?: string;
+  weekly_frequency_days: number;
+  target_timeline_weeks?: number | null;
+  timeline_estimate?: TimelineEstimate | null;
+  consent_image_generation: boolean;
+  transformation_status?: string;
+  transformation?: {
+    status: string;
+    generated_at: string | null;
+    disclaimer: string;
+    milestones: Record<
+      string,
+      {
+        url?: string;
+        label?: string;
+        month?: number;
+        waist_cm?: number | null;
+      }
+    >;
+  } | null;
+  dietary_preference?: string;
+  daily_calorie_target?: number | null;
+  nutrition_macros?: {
+    protein_g?: number | null;
+    carbs_g?: number | null;
+    fat_g?: number | null;
+    fiber_g?: number | null;
+    hydration_liters?: number | null;
+  } | null;
+  nutrition_plan_status?: string;
+  fifteen_day_nutrition_plan?: FifteenDayNutritionPlan | null;
+  motivation_why?: string;
+  perceived_barrier?: string;
+  past_attempts_summary?: string;
+  goal_discovery_answers?: Omit<GoalDiscoveryAnswers, 'budget_comfort'>;
+  agreed_first_milestone?: string;
+  goal_review_date?: string | null;
+  recommended_package?: {
+    id: string;
+    name: string;
+    reason?: string;
+  } | null;
+  reassessment_interval_weeks: number;
+  reassessment_due_date: string | null;
+}
+
 export interface ObjectionGuideCard {
   key: string;
   title: string;
@@ -1079,5 +1147,10 @@ export const assessmentApi = {
   ): Promise<AssessmentSession> {
     const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/sales-outcome/`, payload);
     return res.data;
+  },
+
+  async getMyAssessmentReports(): Promise<MemberPortalAssessmentReport[]> {
+    const res = await api.get<{ results?: MemberPortalAssessmentReport[] }>('/tenant/assessments/my-report/');
+    return res.data?.results ?? [];
   },
 };
