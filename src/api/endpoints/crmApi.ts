@@ -3,6 +3,7 @@
  */
 
 import { api } from '../client';
+import { isMaskedPhone } from '@/lib/phonePrivacy';
 import type {
   Lead,
   LeadSource,
@@ -1365,7 +1366,7 @@ export const crmApi = {
 
   // ── Telephony & Vobiz Sales Calling ──────────────────────────────────────────
   clickToCall: async (
-    target: string | { lead_id?: string | null; member_id?: string | null; session_id?: string | null }
+    target: { lead_id?: string | null; member_id?: string | null; session_id?: string | null }
   ): Promise<{
     call_session_id: string;
     status: string;
@@ -1373,14 +1374,16 @@ export const crmApi = {
     agent_sip: string;
     masked_phone: string;
   }> => {
-    const payload = typeof target === 'string' ? { lead_id: target } : target;
+    if ([target.lead_id, target.member_id, target.session_id].some(isMaskedPhone)) {
+      throw new Error('A masked phone cannot be used as a call target; pass the lead, member, or call-session ID.');
+    }
     const res = await api.post<{
       call_session_id: string;
       status: string;
       message: string;
       agent_sip: string;
       masked_phone: string;
-    }>('/tenant/crm/telephony/click-to-call/', payload);
+    }>('/tenant/crm/telephony/click-to-call/', target);
     return res.data;
   },
 

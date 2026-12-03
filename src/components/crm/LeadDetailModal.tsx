@@ -271,7 +271,7 @@ export function LeadDetailModal({
     }
 
     try {
-      const res = await crmApi.clickToCall(currentLead.id);
+      const res = await crmApi.clickToCall({ lead_id: currentLead.id });
       toast.success(`Calling ${fullName}`, {
         description: res.message || 'Ringing your Vobiz WebPhone first, then bridging lead.',
       });
@@ -902,7 +902,7 @@ export function LeadDetailModal({
   const clickToCallMutation = useMutation({
     mutationFn: async () => {
       if (!currentLead?.id) throw new Error('Lead ID is missing');
-      return await crmApi.clickToCall(currentLead.id);
+      return await crmApi.clickToCall({ lead_id: currentLead.id });
     },
     onSuccess: (data) => {
       toast.success('Calling Softphone...', {
