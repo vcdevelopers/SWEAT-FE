@@ -513,6 +513,12 @@ export interface AssessmentSession {
   commitment_reviewed_by_name?: string;
   commitment_reviewed_at?: string | null;
 
+  // R2-R6 Package Recommendation Engine
+  package_recommendation_mode?: PackageRecommendationMode;
+  package_selected_by_name?: string;
+  package_selected_at?: string | null;
+  package_selection_reason?: string;
+
   // Media
   photo_front_url?: string;
   photo_side_url?: string;
@@ -520,6 +526,69 @@ export interface AssessmentSession {
   reviewed_at?: string | null;
   created_at: string;
   updated_at?: string;
+}
+
+export type PackageRecommendationMode = 'AUTO' | 'MANUAL' | 'NONE';
+
+export interface PackageCoverageSummary {
+  access_type: 'UNLIMITED' | 'FIXED_SESSIONS' | 'CREDIT_WALLET' | 'NONE';
+  validity_days: number;
+  weekly_capacity: string;
+  journey_coverage_weeks: number | null;
+  supports_weekly_frequency: boolean;
+  total_usable_sessions: number | null;
+}
+
+export interface PackageRecommendationStaffDetails {
+  suitability_score: number;
+  score_breakdown: {
+    goal_program_alignment: number;
+    training_style_compatibility: number;
+    session_access_capacity: number;
+    coaching_support_compatibility: number;
+    duration_suitability: number;
+    training_format_compatibility: number;
+    affordability_fit: number | null;
+  };
+}
+
+export interface PackageRecommendationCandidate {
+  rank: number;
+  category: string;
+  package_id: string;
+  package_version_id: string;
+  name: string;
+  program_name: string;
+  price: number;
+  currency: string;
+  price_source: 'branch' | 'organization_default' | string;
+  validity_days: number;
+  duration_label: string;
+  verified_benefits: string[];
+  coverage_summary: PackageCoverageSummary;
+  reasons: string[];
+  limitations: string[];
+  staff_details?: PackageRecommendationStaffDetails;
+}
+
+export interface PackageRecommendationsResponse {
+  schema_version: number;
+  scoring_version: string;
+  generated_at: string;
+  source_hash: string;
+  status: 'MATCHED' | 'NO_MATCH';
+  recommended_package: string | null;
+  recommended_package_version: string | null;
+  recommended_program: string | null;
+  recommendation_reason: string;
+  recommendations: PackageRecommendationCandidate[];
+  alternatives: PackageRecommendationCandidate[];
+}
+
+export interface SelectPackagePayload {
+  mode: PackageRecommendationMode;
+  package_id?: string | null;
+  selection_reason?: string;
 }
 
 export interface ReassessmentComparison {
@@ -1258,6 +1327,16 @@ export const assessmentApi = {
     }
   ): Promise<AssessmentSession> {
     const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/commitment/review/`, payload);
+    return res.data;
+  },
+
+  async getRecommendations(id: string): Promise<PackageRecommendationsResponse> {
+    const res = await api.get<PackageRecommendationsResponse>(`/tenant/assessments/${id}/recommendations/`);
+    return res.data;
+  },
+
+  async selectPackage(id: string, payload: SelectPackagePayload): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/select-package/`, payload);
     return res.data;
   },
 };

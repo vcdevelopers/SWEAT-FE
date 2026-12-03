@@ -1,5 +1,5 @@
 import React from 'react';
-import { Package as PackageIcon, CheckCircle2, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type {
   AllergiesStatus,
@@ -8,6 +8,7 @@ import type {
 } from '@/api/endpoints/assessmentApi';
 import { AssessmentNutritionSection } from './AssessmentNutritionSection';
 import { AssessmentCommitmentReviewSection } from './AssessmentCommitmentReviewSection';
+import { RecommendationSection } from '../recommendations/RecommendationSection';
 
 interface AssessmentReviewSignOffStepProps {
   session: AssessmentSession | null;
@@ -72,7 +73,6 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
   onApproveAndSignOff,
   onPrev,
 }) => {
-  const recPkg = session?.recommended_package;
   const matrix = session?.capability_matrix || {};
 
   return (
@@ -186,26 +186,8 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
         </div>
       )}
 
-      {/* Recommended Catalog Package Card */}
-      {recPkg && (
-        <div className="p-5 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-              <PackageIcon className="w-5 h-5" />
-              <span className="text-xs font-bold uppercase tracking-wider">Recommended package</span>
-            </div>
-            <span className="text-xs font-bold text-foreground px-2.5 py-1 rounded bg-muted border border-border">
-              ₹{recPkg.price ? recPkg.price.toLocaleString('en-IN') : 'Custom'}
-            </span>
-          </div>
-          <div>
-            <h4 className="text-base font-bold text-foreground">{recPkg.name || 'Studio Program'}</h4>
-            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-              {recPkg.reason || 'Matched directly to member commitment and goal profile.'}
-            </p>
-          </div>
-        </div>
-      )}
+      {/* R6: Recommended Membership & Alternatives */}
+      <RecommendationSection session={session} onSessionUpdated={onSessionUpdated} />
 
       {/* Phase 2: Reviewed 15-Day Starter Nutrition & Onboarding */}
       <AssessmentNutritionSection
