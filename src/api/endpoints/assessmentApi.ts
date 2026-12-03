@@ -507,6 +507,12 @@ export interface AssessmentSession {
   sales_followup_date?: string | null;
   sales_followup_task_id?: string | null;
 
+  // Phase 4 Enhancement: Commitment Engine
+  commitment_status?: CommitmentStatus;
+  commitment_summary?: CommitmentSummary | null;
+  commitment_reviewed_by_name?: string;
+  commitment_reviewed_at?: string | null;
+
   // Media
   photo_front_url?: string;
   photo_side_url?: string;
@@ -620,6 +626,65 @@ export interface GoalDiscoveryAnswers {
   budget_comfort?: string;
 }
 
+export type CommitmentStatus = 'NOT_GENERATED' | 'DRAFT' | 'APPROVED' | 'STALE';
+
+export interface CommitmentSummary {
+  schema_version: number;
+  rules_version: string;
+  source_hash: string;
+  generation_source: string;
+  headline: string;
+  subtitle?: string;
+  personalized_headline: string;
+  personal_why: {
+    title: string;
+    message: string;
+  };
+  transformation_vision: {
+    primary_goal: string;
+    desired_outcome: string;
+    focus_areas?: string[];
+    message: string;
+  };
+  weekly_commitment: {
+    sessions_per_week: number;
+    preferred_time: string;
+    preferred_format: string;
+  };
+  starter_journey: Array<{
+    period: string;
+    title: string;
+    focus?: string;
+  }>;
+  movement_priorities: string[];
+  member_commitments: string[];
+  service_commitments: string[];
+  membership: {
+    package_id?: string | null;
+    package_name: string;
+    package_version_id?: string | null;
+    version_source?: string;
+    duration_label?: string;
+    verified_benefits: string[];
+    nutrition_service_included?: boolean;
+  };
+  starter_nutrition: {
+    approved_plan_available: boolean;
+    onboarding_status?: string;
+    note?: string;
+  };
+  progress_milestone: {
+    title: string;
+    reassessment_due_date?: string | null;
+    reassessment_interval_weeks?: number;
+    movement_priorities?: string[];
+  };
+  next_step: {
+    label: string;
+    action: string;
+  };
+}
+
 export interface MemberPortalAssessmentReport {
   id: string;
   status: string;
@@ -686,6 +751,8 @@ export interface MemberPortalAssessmentReport {
   } | null;
   reassessment_interval_weeks: number;
   reassessment_due_date: string | null;
+  commitment_status?: CommitmentStatus;
+  commitment_summary?: CommitmentSummary | null;
 }
 
 export interface ObjectionGuideCard {
@@ -803,6 +870,8 @@ export interface DisplayScreenSummary {
     };
     disclaimer?: string;
   } | null;
+  commitment_status?: CommitmentStatus;
+  commitment_summary?: CommitmentSummary | null;
 }
 
 /**
@@ -1152,5 +1221,43 @@ export const assessmentApi = {
   async getMyAssessmentReports(): Promise<MemberPortalAssessmentReport[]> {
     const res = await api.get<{ results?: MemberPortalAssessmentReport[] }>('/tenant/assessments/my-report/');
     return res.data?.results ?? [];
+  },
+
+  async generateCommitment(id: string, payload: { use_ai?: boolean } = {}): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/commitment/generate/`, payload);
+    return res.data;
+  },
+
+  async recordCommitmentEvent(
+    id: string,
+    payload: {
+      event_type:
+        | 'COMMITMENT_PRESENTED'
+        | 'MEMBERSHIP_EXPLORED'
+        | 'CONSULTATION_REQUESTED'
+        | 'START_DATE_DISCUSSED';
+      note?: string;
+    }
+  ): Promise<{ recorded: boolean; idempotent?: boolean; event_type: string; activity_id?: string }> {
+    const res = await api.post<{
+      recorded: boolean;
+      idempotent?: boolean;
+      event_type: string;
+      activity_id?: string;
+    }>(`/tenant/assessments/${id}/commitment/event/`, payload);
+    return res.data;
+  },
+
+  async reviewCommitment(
+    id: string,
+    payload: {
+      decision: 'APPROVED' | 'DRAFT';
+      personalized_headline?: string;
+      personal_why_message?: string;
+      transformation_vision_message?: string;
+    }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/commitment/review/`, payload);
+    return res.data;
   },
 };

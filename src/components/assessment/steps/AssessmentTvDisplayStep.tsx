@@ -2,6 +2,7 @@ import React from 'react';
 import { Tv, Sparkles, CheckCircle2, RotateCcw, Package as PackageIcon, Target, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TransformationPreviewPanel } from '../TransformationPreviewPanel';
+import { AssessmentCommitmentSection } from '../shared/AssessmentCommitmentSection';
 import type { AssessmentSession } from '@/api/endpoints/assessmentApi';
 
 interface AssessmentTvDisplayStepProps {
@@ -178,85 +179,18 @@ export const AssessmentTvDisplayStep: React.FC<AssessmentTvDisplayStepProps> = (
         </div>
       )}
 
-      {/* Member-facing Commitment & Transformation Impact */}
-      {!isHalted && session && (() => {
-        const gd = session.goal_discovery_answers || {};
-        const desiredOutcome = gd.desired_outcome_change?.trim();
-        const tryingDuration = gd.trying_duration?.trim();
-        const preferredFormat = gd.preferred_format?.trim();
-        const timePref = gd.time_preference?.trim();
-        const pastTried = session.past_attempts_summary?.trim();
-        const barrier = session.perceived_barrier?.trim();
-        return (
-          <div className="p-5 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-                <Sparkles className="w-4 h-4" />
-                <h3 className="text-xs font-bold uppercase tracking-wider">
-                  Your Commitment & What Changes
-                </h3>
-              </div>
-              {desiredOutcome && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                  Target Outcome: {desiredOutcome}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                  Your Why & Starting Point
-                </span>
-                <p className="text-xs font-semibold text-foreground leading-relaxed">
-                  {session.motivation_why?.trim()
-                    ? session.motivation_why
-                    : session.stated_goal_outcome?.trim() ||
-                      `Build momentum toward ${session.target_goal || 'your goal'}`}
-                </p>
-                {(tryingDuration || desiredOutcome) && (
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    {tryingDuration ? `After ${tryingDuration.toLowerCase()} of trying, ` : ''}
-                    {desiredOutcome
-                      ? `achieving this delivers lasting ${desiredOutcome.toLowerCase()}.`
-                      : 'your plan is now built around measurable progress.'}
-                  </p>
-                )}
-              </div>
-
-              <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                  What Changes With Consistency
-                </span>
-                <p className="text-xs text-foreground leading-relaxed">
-                  Committing to{' '}
-                  <span className="font-semibold">
-                    {session.weekly_frequency_days || 3} coached sessions/week
-                  </span>
-                  {preferredFormat ? ` (${preferredFormat}${timePref ? `, ${timePref}` : ''})` : ''}
-                  {session.timeline_estimate?.estimated_days_display
-                    ? ` puts you on track for ${session.timeline_estimate.estimated_days_display}`
-                    : ' builds measurable strength, posture, and energy week by week'}
-                  {session.timeline_estimate?.milestones?.[0]?.label
-                    ? ` — hitting Checkpoint 1 at ${session.timeline_estimate.milestones[0].label}.`
-                    : '.'}
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                  How Your Team Supports You
-                </span>
-                <p className="text-xs text-foreground leading-relaxed">
-                  {barrier
-                    ? `Instead of ${pastTried ? `${pastTried.toLowerCase()} ` : 'going it alone '}getting derailed by ${barrier.toLowerCase()}, we structure your sessions with coach accountability${recPkg?.name ? ` inside ${recPkg.name}` : ''}.`
-                    : `Structured coaching, clear checkpoints, and accountability${recPkg?.name ? ` inside ${recPkg.name}` : ''} keep you consistent.`}
-                </p>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Approved Personalized Transformation Commitment (Studio TV) */}
+      {!isHalted && session?.commitment_status === 'APPROVED' && session.commitment_summary && (
+        <AssessmentCommitmentSection
+          summary={session.commitment_summary}
+          variant="studio-tv"
+        />
+      )}
+      {!isHalted && session && session.commitment_status !== 'APPROVED' && (
+        <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-700 dark:text-amber-300">
+          Transformation commitment summary is <span className="font-semibold">{session.commitment_status || 'NOT_GENERATED'}</span>. Generate and approve it in Step 6 to display it on Studio TV and the Member Portal.
+        </div>
+      )}
 
       {/* Starting point beside the illustrated milestones, labelled as a simulation. */}
       {session?.id && (

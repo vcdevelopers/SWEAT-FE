@@ -145,6 +145,8 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
     if (member) {
       setMemberName(member.name);
       setMemberPhone(member.phone || '');
+      setLeadId(member.lead_id ?? null);
+    } else {
       setLeadId(null);
     }
     if (!activeSession?.id) {

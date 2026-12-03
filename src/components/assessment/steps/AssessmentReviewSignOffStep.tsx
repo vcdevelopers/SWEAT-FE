@@ -7,6 +7,7 @@ import type {
   DietaryPreference,
 } from '@/api/endpoints/assessmentApi';
 import { AssessmentNutritionSection } from './AssessmentNutritionSection';
+import { AssessmentCommitmentReviewSection } from './AssessmentCommitmentReviewSection';
 
 interface AssessmentReviewSignOffStepProps {
   session: AssessmentSession | null;
@@ -290,6 +291,12 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
           </label>
         </div>
       </div>
+
+      {/* Phase 4 Enhancement: Commitment Preview & Approval */}
+      <AssessmentCommitmentReviewSection
+        session={session}
+        onSessionUpdated={onSessionUpdated}
+      />
 
       {/* Reassessment & Sign-off */}
       <div className="p-4 rounded-xl bg-card border border-border space-y-3">

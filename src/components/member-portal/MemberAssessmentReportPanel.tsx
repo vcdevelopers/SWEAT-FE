@@ -14,6 +14,7 @@ import {
   resolveMediaUrl,
   type MemberPortalAssessmentReport,
 } from '@/api/endpoints/assessmentApi';
+import { AssessmentCommitmentSection } from '@/components/assessment/shared/AssessmentCommitmentSection';
 
 export const MemberAssessmentReportPanel: React.FC = () => {
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -58,7 +59,6 @@ export const MemberAssessmentReportPanel: React.FC = () => {
   const report = reports[selectedIdx] ?? reports[0];
   if (!report) return null;
   const matrix = report.capability_matrix || {};
-  const gd = report.goal_discovery_answers || {};
   const nutritionPlan =
     report.nutrition_plan_status === 'APPROVED' ? report.fifteen_day_nutrition_plan : null;
   const activeDayPlan =
@@ -123,59 +123,13 @@ export const MemberAssessmentReportPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Personal Fitness Commitments */}
-      <div className="p-5 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-            <Sparkles className="w-4 h-4" />
-            <h3 className="text-xs font-bold uppercase tracking-wider">
-              Your Commitment & What Changes
-            </h3>
-          </div>
-          {gd.desired_outcome_change && (
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
-              Target Outcome: {gd.desired_outcome_change}
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Your Why
-            </span>
-            <p className="text-xs font-semibold text-foreground leading-relaxed">
-              {report.motivation_why?.trim() ||
-                report.stated_goal_outcome?.trim() ||
-                `Build momentum toward ${report.target_goal_display}`}
-            </p>
-          </div>
-          <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Weekly Commitment
-            </span>
-            <p className="text-xs text-foreground leading-relaxed">
-              <span className="font-semibold">{report.weekly_frequency_days || 3} sessions/week</span>
-              {gd.preferred_format
-                ? ` (${gd.preferred_format}${gd.time_preference ? `, ${gd.time_preference}` : ''})`
-                : ''}
-              {report.agreed_first_milestone ? ` • First milestone: ${report.agreed_first_milestone}` : ''}
-            </p>
-          </div>
-          <div className="p-3.5 rounded-lg bg-background/80 border border-border space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Your Coaching Plan
-            </span>
-            <p className="text-xs text-foreground leading-relaxed">
-              {report.recommended_package?.name
-                ? `${report.recommended_package.name}${report.perceived_barrier ? ` — structured around ${report.perceived_barrier.toLowerCase()}` : ''}`
-                : report.perceived_barrier
-                ? `Structured around ${report.perceived_barrier.toLowerCase()} with coach accountability.`
-                : 'Structured coaching with regular progress checkpoints.'}
-            </p>
-          </div>
-        </div>
-      </div>
+      {/* Approved Personalized Transformation Commitment (Member Portal) */}
+      {report.commitment_status === 'APPROVED' && report.commitment_summary && (
+        <AssessmentCommitmentSection
+          summary={report.commitment_summary}
+          variant="member-portal"
+        />
+      )}
 
       {/* Personalized Goal Roadmap & Daily Nutrition Targets */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
