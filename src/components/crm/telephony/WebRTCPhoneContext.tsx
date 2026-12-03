@@ -1112,6 +1112,24 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
         ? cleanNumber
         : `sip:${cleanNumber}@${agentCredentials?.sip_domain || "registrar.vobiz.ai"}`;
 
+      // Acquire the microphone on the user's click (same as the answer flow) so the
+      // browser permission prompt reliably appears and a denial shows a clear message
+      // instead of JsSIP's raw "User denied media access".
+      let localStream: MediaStream | null = null;
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+        localStreamRef.current = localStream;
+      } catch (micErr) {
+        console.warn("[WebPhone] getUserMedia error in makeCall:", micErr);
+        toast.error("Microphone Access Required", {
+          description: "Please allow microphone access in your browser to place calls.",
+        });
+        return false;
+      }
+
       try {
         setCallState("DIALING_OUTBOUND");
         setActiveCall({
@@ -1125,6 +1143,7 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
         startRingbackTone();
 
         const session = uaRef.current.call(sipTarget, {
+          mediaStream: localStream,
           mediaConstraints: { audio: true, video: false },
           extraHeaders: [
             agentCredentials?.caller_id ? `X-Caller-ID: ${agentCredentials.caller_id}` : "",
@@ -1147,6 +1166,8 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
       } catch (err) {
         stopRingbackTone();
         console.error("[WebPhone] Outbound call error:", err);
+        try { localStream?.getTracks().forEach((t) => t.stop()); } catch (_) {}
+        localStreamRef.current = null;
         setCallState("IDLE");
         setActiveCall(null);
         toast.error("Call Failed", {
