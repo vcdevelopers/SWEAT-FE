@@ -106,28 +106,114 @@ export interface CardiovascularTest {
 
 /** One input on a catalogue test. Drives a tablet form, so the kinds are deliberately few. */
 /** One generated milestone, with the verification that let it be shown. */
+export interface TimelineCheckpoint {
+  id: string;
+  order: number;
+  offset_days: number;
+  label: string;
+}
+
+export interface TimelineEstimate {
+  status?: 'ESTIMATED' | 'INSUFFICIENT_DATA' | 'ALREADY_ACHIEVED' | 'REVIEW_REQUIRED';
+  is_estimate: boolean;
+  basis: string;
+  estimation_method?: string | null;
+  goal: string;
+  goal_metric?: string;
+  weeks_low: number | null;
+  weeks_high: number | null;
+  days_low: number | null;
+  days_high: number | null;
+  planning_duration_days: number | null;
+  estimated_days_display: string | null;
+  illustrative_range_display?: string | null;
+  planned_deficit_kcal?: number | null;
+  committed_weeks?: number | null;
+  assumptions: string[];
+  missing_inputs?: string[];
+  limitations?: string[];
+  warnings?: string[];
+  milestones: TimelineCheckpoint[];
+  calculation_version?: string;
+  disclosure: string;
+  driver?: string;
+  change_required?: number;
+  unit?: string;
+}
+
+export type TransformationStatus =
+  | 'NOT_REQUESTED'
+  | 'NOT_GENERATED'
+  | 'QUEUED'
+  | 'GENERATING'
+  | 'PROCESSING'
+  | 'REVIEW_REQUIRED'
+  | 'APPROVED'
+  | 'COMPLETED'
+  | 'PARTIAL'
+  | 'FAILED'
+  | 'STALE'
+  | 'REFUSED_NO_CONSENT';
+
 export interface TransformationMilestone {
+  id?: string;
+  order?: number;
+  offset_days?: number;
+  label?: string;
+  title?: string;
+  visual_stage?: 'EARLY' | 'DEVELOPING' | 'TARGET' | string;
+  goal?: string;
+  training_focus?: string[];
+  image_type?: string;
+  is_prediction?: boolean;
+  badge_label?: string;
+  attempt?: number;
+  attempts_used?: number;
   url: string;
-  waist_reduction_pct: number;
-  verification: {
+  waist_reduction_pct?: number;
+  review_status?: string;
+  verification?: {
     accepted: boolean;
     worst_joint?: string;
     worst_drift_ratio?: number;
     threshold?: number;
+    requires_human_review?: boolean;
   };
 }
 
 export interface TransformationPreview {
-  status: 'NOT_REQUESTED' | 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'REFUSED_NO_CONSENT';
+  status: TransformationStatus;
+  baseline_url?: string | null;
   generated_at?: string | null;
+  reviewed_at?: string | null;
   renderer?: string;
+  provider?: string;
+  model?: string;
+  prompt_version?: string;
+  source_hash?: string;
+  generation_request_id?: string;
+  generation_attempt?: number;
+  expected_milestones?: number;
+  total_cost_usd?: number;
+  milestone_progress?: Record<string, { status: string; attempts?: number; error?: string }>;
+  review_status?: string;
   is_generative?: boolean;
   cost_per_image_usd?: number;
   is_simulation?: boolean;
+  cached?: boolean;
   disclosure?: string;
+  disclaimer?: string;
   accepted_count?: number;
+  planning_duration_days?: number;
   milestones?: Record<string, TransformationMilestone>;
   rejected?: Record<string, string>;
+  sequence_review_warning?: string;
+  review_checklist?: string[];
+  sequence_validation?: {
+    status?: string;
+    passed?: boolean;
+    warnings?: Array<{ milestone_id: string; from_id?: string; classification: string; reason: string }>;
+  };
   error?: string;
   projection?: TransformationProjection;
 }
@@ -245,6 +331,7 @@ export interface AssessmentListParams {
   page?: number;
   page_size?: number;
   search?: string;
+  user_profile_id?: string;
   bucket?: 'needs_review' | 'in_progress' | 'approved';
   status?: string;
   scan_status?: string;
@@ -337,9 +424,16 @@ export interface AssessmentSession {
   id: string;
   pairing_code: string;
   status: 'DRAFT' | 'TESTING' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'DEFERRED' | 'CANCELLED';
+  user_profile_id?: string | null;
   member_name: string;
   member_phone: string;
   masked_phone?: string;
+  consent_image_generation?: boolean;
+  measured_height_cm?: number | null;
+  measured_weight_kg?: number | null;
+  waist_circumference_cm?: number | null;
+  resting_heart_rate_bpm?: number | null;
+  resting_blood_pressure?: string | null;
   branch?: string | {
     id: string;
     name: string;
@@ -357,6 +451,12 @@ export interface AssessmentSession {
   preferred_training_style: string;
   target_goal: string;
   stated_goal_outcome?: string;
+  target_weight_kg?: number | null;
+  target_metric?: string;
+  baseline_value?: number | null;
+  target_value?: number | null;
+  target_unit?: string;
+  timeline_estimate?: TimelineEstimate | null;
   target_timeline_months: number;
   target_timeline_weeks: number;
   weekly_frequency_days: number;
@@ -368,6 +468,10 @@ export interface AssessmentSession {
   health_screening?: HealthScreeningData;
   screening_outcome: string;
   screening_coach_notes?: string;
+  medical_clearance_reason?: string;
+  medical_clearance_document_url?: string | null;
+  medical_clearance_updated_at?: string | null;
+  medical_clearance_updated_by_name?: string;
 
   // Section 3: Vitals & Body Composition
   vitals?: VitalsData;
@@ -413,6 +517,54 @@ export interface AssessmentSession {
   diet_prescription?: string;
   reassessment_interval_weeks?: number;
 
+  // Phase 2: Reviewed 15-Day Nutrition Onboarding
+  dietary_preference?: DietaryPreference;
+  allergies_status?: AllergiesStatus;
+  food_allergies?: string[];
+  foods_to_avoid?: string;
+  meal_timing_notes?: string;
+  nutrition_plan_status?: NutritionPlanStatus;
+  fifteen_day_nutrition_plan?: FifteenDayNutritionPlan | null;
+  nutrition_plan_reviewed_by?: string | null;
+  nutrition_plan_reviewed_by_name?: string;
+  nutrition_plan_reviewed_at?: string | null;
+  nutrition_plan_review_notes?: string;
+  nutrition_onboarding_status?: NutritionOnboardingStatus;
+  nutrition_onboarding_started_at?: string | null;
+  nutrition_onboarding_end_date?: string | null;
+  nutrition_onboarding_checkins?: NutritionCheckin[];
+  nutrition_followup_opt_in?: boolean;
+  nutrition_followup_task_id?: string | null;
+  nutrition_consultation_booked?: boolean;
+  nutrition_paid_membership?: string | null;
+
+  // Phase 3: Motivational Discovery, Objection Guide & CRM Sales Outcomes
+  motivation_why?: string;
+  past_attempts_summary?: string;
+  readiness_stage?: ReadinessStage | '';
+  goal_discovery_answers?: GoalDiscoveryAnswers;
+  primary_objection?: PrimaryObjection;
+  objection_notes?: string;
+  objection_guide?: ObjectionGuideCard[];
+  sales_outcome?: SalesOutcome;
+  sales_outcome_notes?: string;
+  sales_outcome_recorded_by_name?: string;
+  sales_outcome_recorded_at?: string | null;
+  sales_followup_date?: string | null;
+  sales_followup_task_id?: string | null;
+
+  // Phase 4 Enhancement: Commitment Engine
+  commitment_status?: CommitmentStatus;
+  commitment_summary?: CommitmentSummary | null;
+  commitment_reviewed_by_name?: string;
+  commitment_reviewed_at?: string | null;
+
+  // R2-R6 Package Recommendation Engine
+  package_recommendation_mode?: PackageRecommendationMode;
+  package_selected_by_name?: string;
+  package_selected_at?: string | null;
+  package_selection_reason?: string;
+
   // Media
   photo_front_url?: string;
   photo_side_url?: string;
@@ -420,6 +572,69 @@ export interface AssessmentSession {
   reviewed_at?: string | null;
   created_at: string;
   updated_at?: string;
+}
+
+export type PackageRecommendationMode = 'AUTO' | 'MANUAL' | 'NONE';
+
+export interface PackageCoverageSummary {
+  access_type: 'UNLIMITED' | 'FIXED_SESSIONS' | 'CREDIT_WALLET' | 'NONE';
+  validity_days: number;
+  weekly_capacity: string;
+  journey_coverage_weeks: number | null;
+  supports_weekly_frequency: boolean;
+  total_usable_sessions: number | null;
+}
+
+export interface PackageRecommendationStaffDetails {
+  suitability_score: number;
+  score_breakdown: {
+    goal_program_alignment: number;
+    training_style_compatibility: number;
+    session_access_capacity: number;
+    coaching_support_compatibility: number;
+    duration_suitability: number;
+    training_format_compatibility: number;
+    affordability_fit: number | null;
+  };
+}
+
+export interface PackageRecommendationCandidate {
+  rank: number;
+  category: string;
+  package_id: string;
+  package_version_id: string;
+  name: string;
+  program_name: string;
+  price: number;
+  currency: string;
+  price_source: 'branch' | 'organization_default' | string;
+  validity_days: number;
+  duration_label: string;
+  verified_benefits: string[];
+  coverage_summary: PackageCoverageSummary;
+  reasons: string[];
+  limitations: string[];
+  staff_details?: PackageRecommendationStaffDetails;
+}
+
+export interface PackageRecommendationsResponse {
+  schema_version: number;
+  scoring_version: string;
+  generated_at: string;
+  source_hash: string;
+  status: 'MATCHED' | 'NO_MATCH';
+  recommended_package: string | null;
+  recommended_package_version: string | null;
+  recommended_program: string | null;
+  recommendation_reason: string;
+  recommendations: PackageRecommendationCandidate[];
+  alternatives: PackageRecommendationCandidate[];
+}
+
+export interface SelectPackagePayload {
+  mode: PackageRecommendationMode;
+  package_id?: string | null;
+  selection_reason?: string;
 }
 
 export interface ReassessmentComparison {
@@ -468,6 +683,277 @@ export interface TestProgressionRecord {
   updated_at: string;
 }
 
+export type DietaryPreference =
+  | 'VEGETARIAN'
+  | 'NON_VEGETARIAN'
+  | 'VEGAN'
+  | 'EGGETARIAN'
+  | 'OTHER';
+
+export type AllergiesStatus = 'UNKNOWN' | 'NONE_REPORTED' | 'HAS_ALLERGIES';
+
+export type NutritionPlanStatus =
+  | 'NOT_GENERATED'
+  | 'DRAFT'
+  | 'REVIEW_REQUIRED'
+  | 'APPROVED'
+  | 'NEEDS_CHANGES';
+
+export type NutritionOnboardingStatus =
+  | 'NOT_OFFERED'
+  | 'OFFERED'
+  | 'ACCEPTED'
+  | 'ACTIVE'
+  | 'COMPLETED'
+  | 'DECLINED'
+  | 'CANCELLED';
+
+export type ReadinessStage =
+  | 'EXPLORING'
+  | 'READY_THIS_WEEK'
+  | 'NEEDS_TIME'
+  | 'PRICE_SENSITIVE';
+
+export type PrimaryObjection =
+  | 'NONE'
+  | 'PRICE'
+  | 'TIME'
+  | 'COMMITMENT'
+  | 'PAST_INJURY'
+  | 'NEEDS_SPOUSE_APPROVAL'
+  | 'OTHER';
+
+export type SalesOutcome =
+  | 'PENDING'
+  | 'CONVERTED_MEMBERSHIP'
+  | 'PAYMENT_PENDING'
+  | 'TRIAL_OR_CONSULT_BOOKED'
+  | 'FOLLOW_UP_SCHEDULED'
+  | 'DECLINED_PRICE'
+  | 'DECLINED_TIMING'
+  | 'NOT_INTERESTED';
+
+export interface GoalDiscoveryAnswers {
+  trying_duration?: string;
+  desired_outcome_change?: string;
+  preferred_format?: string;
+  time_preference?: string;
+  budget_comfort?: string;
+}
+
+export type CommitmentStatus = 'NOT_GENERATED' | 'DRAFT' | 'APPROVED' | 'STALE';
+
+export interface CommitmentSummary {
+  schema_version: number;
+  rules_version: string;
+  source_hash: string;
+  generation_source: string;
+  headline: string;
+  subtitle?: string;
+  personalized_headline: string;
+  personal_why: {
+    title: string;
+    message: string;
+  };
+  transformation_vision: {
+    primary_goal: string;
+    desired_outcome: string;
+    focus_areas?: string[];
+    message: string;
+  };
+  weekly_commitment: {
+    sessions_per_week: number;
+    preferred_time: string;
+    preferred_format: string;
+  };
+  starter_journey: Array<{
+    period: string;
+    title: string;
+    focus?: string;
+  }>;
+  movement_priorities: string[];
+  member_commitments: string[];
+  service_commitments: string[];
+  membership: {
+    package_id?: string | null;
+    package_name: string;
+    package_version_id?: string | null;
+    version_source?: string;
+    duration_label?: string;
+    verified_benefits: string[];
+    nutrition_service_included?: boolean;
+  };
+  starter_nutrition: {
+    approved_plan_available: boolean;
+    onboarding_status?: string;
+    note?: string;
+  };
+  progress_milestone: {
+    title: string;
+    reassessment_due_date?: string | null;
+    reassessment_interval_weeks?: number;
+    movement_priorities?: string[];
+  };
+  next_step: {
+    label: string;
+    action: string;
+  };
+}
+
+export interface MemberPortalAssessmentReport {
+  id: string;
+  status: string;
+  assessment_type: string;
+  assessment_type_display: string;
+  member_name: string;
+  branch_name: string;
+  conducted_by_name: string;
+  reviewed_at: string | null;
+  created_at: string;
+  vitals: {
+    height_cm: number | null;
+    weight_kg: number | null;
+    waist_cm: number | null;
+    bmi: number | null;
+    resting_hr_bpm: number | null;
+    resting_bp: string;
+  };
+  posture_score: number | null;
+  capability_matrix: CapabilityMatrix;
+  target_goal: string;
+  target_goal_display: string;
+  stated_goal_outcome?: string;
+  weekly_frequency_days: number;
+  target_timeline_weeks?: number | null;
+  timeline_estimate?: TimelineEstimate | null;
+  consent_image_generation: boolean;
+  transformation_status?: string;
+  transformation?: {
+    status: string;
+    generated_at: string | null;
+    disclaimer: string;
+    milestones: Record<
+      string,
+      {
+        url?: string;
+        label?: string;
+        month?: number;
+        waist_cm?: number | null;
+      }
+    >;
+  } | null;
+  dietary_preference?: string;
+  daily_calorie_target?: number | null;
+  nutrition_macros?: {
+    protein_g?: number | null;
+    carbs_g?: number | null;
+    fat_g?: number | null;
+    fiber_g?: number | null;
+    hydration_liters?: number | null;
+  } | null;
+  nutrition_plan_status?: string;
+  fifteen_day_nutrition_plan?: FifteenDayNutritionPlan | null;
+  motivation_why?: string;
+  perceived_barrier?: string;
+  past_attempts_summary?: string;
+  goal_discovery_answers?: Omit<GoalDiscoveryAnswers, 'budget_comfort'>;
+  agreed_first_milestone?: string;
+  goal_review_date?: string | null;
+  recommended_package?: {
+    id: string;
+    name: string;
+    reason?: string;
+  } | null;
+  reassessment_interval_weeks: number;
+  reassessment_due_date: string | null;
+  commitment_status?: CommitmentStatus;
+  commitment_summary?: CommitmentSummary | null;
+}
+
+export interface ObjectionGuideCard {
+  key: string;
+  title: string;
+  acknowledge: string;
+  reframe: string;
+  next_step: string;
+}
+
+export interface NutritionMealItem {
+  food_item_id: string;
+  name: string;
+  portion_g: number;
+  serving_label: string;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number;
+  provenance: string;
+}
+
+export interface NutritionMealSlot {
+  slot: string;
+  slot_label: string;
+  items: NutritionMealItem[];
+  slot_totals: {
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  };
+}
+
+export interface NutritionDayPlan {
+  day: number;
+  meals: NutritionMealSlot[];
+  day_totals: {
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  };
+}
+
+export interface FifteenDayNutritionPlan {
+  plan_version?: string;
+  status?: string;
+  reason?: string;
+  generated_at?: string;
+  generation_source?: string;
+  dietary_preference?: string;
+  allergies_status?: string;
+  daily_target?: {
+    calories: number;
+    protein_g?: number | null;
+    carbs_g?: number | null;
+    fat_g?: number | null;
+    fiber_g?: number | null;
+    hydration_liters?: number | null;
+  };
+  review_reasons?: string[];
+  disclaimer?: string;
+  days?: NutritionDayPlan[];
+}
+
+export interface NutritionCheckin {
+  day: number;
+  note: string;
+  logged_at: string;
+  logged_by?: string;
+}
+
+export interface FoodSearchItem {
+  id: string;
+  name: string;
+  category: string;
+  dietary_tags: string[];
+  calories_per_100g: number;
+  protein_per_100g: number;
+  carbs_per_100g: number;
+  fat_per_100g: number;
+  provenance: string;
+}
+
 export interface DisplayScreenSummary {
   id: string;
   status: string;
@@ -478,6 +964,7 @@ export interface DisplayScreenSummary {
   stated_goal_outcome?: string;
   timeline_weeks?: number;
   timeline_months?: number;
+  timeline_estimate?: TimelineEstimate | null;
   capability_matrix?: CapabilityMatrix;
   recommended_package?: {
     name: string;
@@ -485,6 +972,21 @@ export interface DisplayScreenSummary {
     price: number;
     reason?: string;
   };
+  nutrition_summary?: {
+    status: string;
+    dietary_preference?: string;
+    daily_target?: {
+      calories?: number;
+      protein_g?: number | null;
+      carbs_g?: number | null;
+      fat_g?: number | null;
+      fiber_g?: number | null;
+      hydration_liters?: number | null;
+    };
+    disclaimer?: string;
+  } | null;
+  commitment_status?: CommitmentStatus;
+  commitment_summary?: CommitmentSummary | null;
 }
 
 /**
@@ -502,9 +1004,36 @@ export const resolveMediaUrl = (url?: string | null): string => {
   return url;
 };
 
+export interface RegisteredAssessmentLead {
+  lead_id: string;
+  name: string;
+  phone: string;
+  email: string;
+  gender: string;
+  date_of_birth: string | null;
+  branch_id: string | null;
+  current_status: string;
+  converted_user_profile_id: string | null;
+}
+
 export const assessmentApi = {
+  async registerLead(payload: {
+    full_name: string;
+    phone: string;
+    email?: string;
+    gender?: string;
+    date_of_birth?: string;
+    branch_id?: string;
+    fitness_goal?: string;
+    notes?: string;
+  }): Promise<RegisteredAssessmentLead> {
+    const res = await api.post<RegisteredAssessmentLead>('/tenant/assessments/register-lead/', payload);
+    return res.data;
+  },
+
   async startAssessment(payload: {
     user_profile_id?: string;
+    lead_id?: string;
     member_date_of_birth?: string;
     member_sex?: string;
     member_name?: string;
@@ -541,6 +1070,10 @@ export const assessmentApi = {
     consent_notice_version?: string;
     consent_image_generation?: boolean;
     target_weight_kg?: number | null;
+    target_metric?: string;
+    baseline_value?: number | null;
+    target_value?: number | null;
+    target_unit?: string;
     agreed_first_milestone?: string;
     goal_review_date?: string;
   }): Promise<AssessmentSession> {
@@ -550,35 +1083,56 @@ export const assessmentApi = {
 
   async updateAssessment(
     id: string,
-    payload: Partial<{
-      stated_goal_outcome?: string;
-      target_goal?: string;
-      target_timeline_weeks?: number;
-      target_timeline_months?: number;
-      weekly_frequency_days?: number;
-      preferred_training_style?: string;
-      health_screening?: HealthScreeningData;
-      screening_outcome?: string;
-      screening_coach_notes?: string;
-      measured_height_cm?: number | null;
-      measured_weight_kg?: number | null;
-      waist_circumference_cm?: number | null;
-      resting_heart_rate_bpm?: number | null;
-      resting_blood_pressure?: string;
-      functional_tests_payload?: FunctionalTestsPayload;
-      symptoms_and_safety_events?: Record<string, SymptomRecord>;
-      package_id?: string;
-      coach_strengths?: string;
-      coach_areas_to_develop?: string;
-      workout_prescription?: string;
-      diet_prescription?: string;
-      consent_body_measurements?: boolean;
-      consent_movement_photos?: boolean;
-      consent_ai_analysis?: boolean;
-      consent_secondary_use?: boolean;
-      consent_notice_version?: string;
-      member_acknowledged_at?: string;
-    }>
+    payload:
+      | FormData
+      | Partial<{
+          stated_goal_outcome?: string;
+          target_goal?: string;
+          target_weight_kg?: number | null;
+          target_metric?: string;
+          baseline_value?: number | null;
+          target_value?: number | null;
+          target_unit?: string;
+          target_timeline_weeks?: number;
+          target_timeline_months?: number;
+          weekly_frequency_days?: number;
+          preferred_training_style?: string;
+          health_screening?: HealthScreeningData;
+          screening_outcome?: string;
+          screening_coach_notes?: string;
+          medical_clearance_reason?: string;
+          measured_height_cm?: number | null;
+          measured_weight_kg?: number | null;
+          waist_circumference_cm?: number | null;
+          resting_heart_rate_bpm?: number | null;
+          resting_blood_pressure?: string;
+          functional_tests_payload?: FunctionalTestsPayload;
+          symptoms_and_safety_events?: Record<string, SymptomRecord>;
+          package_id?: string;
+          coach_strengths?: string;
+          coach_areas_to_develop?: string;
+          workout_prescription?: string;
+          diet_prescription?: string;
+          consent_body_measurements?: boolean;
+          consent_movement_photos?: boolean;
+          consent_ai_analysis?: boolean;
+          consent_secondary_use?: boolean;
+          consent_notice_version?: string;
+          consent_image_generation?: boolean;
+          member_acknowledged_at?: string;
+          dietary_preference?: DietaryPreference;
+          allergies_status?: AllergiesStatus;
+          food_allergies?: string[];
+          foods_to_avoid?: string;
+          meal_timing_notes?: string;
+          nutrition_followup_opt_in?: boolean;
+          motivation_why?: string;
+          past_attempts_summary?: string;
+          readiness_stage?: ReadinessStage | '';
+          goal_discovery_answers?: GoalDiscoveryAnswers;
+          primary_objection?: PrimaryObjection;
+          objection_notes?: string;
+        }>
   ): Promise<AssessmentSession> {
     const res = await api.patch<AssessmentSession>(`/tenant/assessments/${id}/`, payload);
     return res.data;
@@ -596,10 +1150,25 @@ export const assessmentApi = {
 
   /** The served test catalogue: every test the battery can run, with its fields. */
   /** Builds the milestone previews. Refused without consent_image_generation. */
-  async buildTransformation(id: string, renderer?: 'morph' | 'fal'): Promise<TransformationPreview> {
-    const res = await api.post<TransformationPreview>(
-      `/tenant/assessments/${id}/transformation/`, renderer ? { renderer } : {},
-    );
+  async buildTransformation(
+    id: string,
+    options?:
+      | 'morph'
+      | 'fal'
+      | 'replicate'
+      | { renderer?: 'morph' | 'fal' | 'replicate'; milestone_id?: string; milestone_ids?: string[]; force?: boolean },
+  ): Promise<TransformationPreview> {
+    const payload = typeof options === 'string' ? { renderer: options } : (options ?? {});
+    const res = await api.post<TransformationPreview>(`/tenant/assessments/${id}/transformation/`, payload);
+    return res.data;
+  },
+
+  /** Staff review/approval/removal gate for generated transformation previews. */
+  async reviewTransformation(
+    id: string,
+    payload: { decision: 'APPROVED' | 'REJECTED' | 'REMOVE'; review_notes?: string },
+  ): Promise<TransformationPreview> {
+    const res = await api.post<TransformationPreview>(`/tenant/assessments/${id}/transformation/review/`, payload);
     return res.data;
   },
 
@@ -614,6 +1183,34 @@ export const assessmentApi = {
     return res.data;
   },
 
+  async estimateTimeline(
+    payload: {
+      target_goal: string;
+      current_weight_kg?: number | null;
+      target_weight_kg?: number | null;
+      current_height_cm?: number | null;
+      current_waist_cm?: number | null;
+      activity_level?: string;
+      member_sex?: string;
+      screening_outcome?: string;
+      health_screening?: HealthScreeningData;
+      target_metric?: string;
+      baseline_value?: number | null;
+      target_value?: number | null;
+      target_unit?: string;
+      weekly_frequency_days?: number;
+      committed_weeks?: number;
+    },
+    options?: { signal?: AbortSignal },
+  ): Promise<TimelineEstimate> {
+    const res = await api.post<TimelineEstimate>(
+      '/tenant/assessments/estimate-timeline/',
+      payload,
+      options?.signal ? { signal: options.signal } : {},
+    );
+    return res.data;
+  },
+
   /**
    * The assessment register: newest first, paged, filtered and searched server-side.
    */
@@ -623,11 +1220,17 @@ export const assessmentApi = {
       if (value !== undefined && value !== null && value !== '') query.append(key, String(value));
     });
     const qs = query.toString();
-    const res = await api.get<AssessmentListResponse>(`/tenant/assessments/${qs ? `?${qs}` : ''}`);
-    const data = res.data as any;
+    const res = await api.get<AssessmentListResponse | AssessmentListRow[]>(`/tenant/assessments/${qs ? `?${qs}` : ''}`);
+    const data = res.data;
     // Tolerate an unpaginated array, so the UI does not depend on pagination being on.
     if (Array.isArray(data)) return { count: data.length, results: data };
-    return { count: data?.count ?? 0, results: data?.results ?? [], summary: data?.summary, next: data?.next, previous: data?.previous };
+    return {
+      count: data?.count ?? 0,
+      results: data?.results ?? [],
+      ...(data?.summary !== undefined ? { summary: data.summary } : {}),
+      ...(data?.next !== undefined ? { next: data.next } : {}),
+      ...(data?.previous !== undefined ? { previous: data.previous } : {}),
+    };
   },
 
   /**
@@ -678,7 +1281,7 @@ export const assessmentApi = {
   async getTestProgressions(params?: { user_profile_id?: string }): Promise<TestProgressionRecord[]> {
     const query = params?.user_profile_id ? `?user_profile_id=${encodeURIComponent(params.user_profile_id)}` : '';
     const res = await api.get<TestProgressionRecord[] | { results?: TestProgressionRecord[] }>(`/tenant/assessment-progressions/${query}`);
-    const data = res.data as any;
+    const data = res.data;
     if (Array.isArray(data)) return data;
     if (data && Array.isArray(data.results)) return data.results;
     return [];
@@ -694,6 +1297,107 @@ export const assessmentApi = {
     payload: { next_variation: string; criteria_met_notes?: string | undefined; review_date?: string | undefined }
   ): Promise<TestProgressionRecord> {
     const res = await api.post<TestProgressionRecord>(`/tenant/assessment-progressions/${id}/approve/`, payload);
+    return res.data;
+  },
+
+  async searchFoods(query = ''): Promise<{ results: FoodSearchItem[] }> {
+    const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+    const res = await api.get<{ results: FoodSearchItem[] }>(`/tenant/assessments/food-search/${qs}`);
+    return res.data;
+  },
+
+  async generateNutrition(id: string, payload: { use_ai?: boolean } = {}): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/nutrition/generate/`, payload);
+    return res.data;
+  },
+
+  async reviewNutrition(
+    id: string,
+    payload: { decision: 'APPROVED' | 'NEEDS_CHANGES'; review_notes?: string }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/nutrition/review/`, payload);
+    return res.data;
+  },
+
+  async transitionNutritionOnboarding(
+    id: string,
+    payload: {
+      target_status?: Exclude<NutritionOnboardingStatus, 'NOT_OFFERED'>;
+      checkin_note?: string;
+      checkin_day?: number;
+      followup_opt_in?: boolean;
+      consultation_booked?: boolean;
+      paid_membership_id?: string | null;
+    }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/nutrition/lifecycle/`, payload);
+    return res.data;
+  },
+
+  async recordSalesOutcome(
+    id: string,
+    payload: {
+      sales_outcome: SalesOutcome;
+      primary_objection?: PrimaryObjection;
+      objection_notes?: string;
+      sales_outcome_notes?: string;
+      followup_date?: string | null;
+    }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/sales-outcome/`, payload);
+    return res.data;
+  },
+
+  async getMyAssessmentReports(): Promise<MemberPortalAssessmentReport[]> {
+    const res = await api.get<{ results?: MemberPortalAssessmentReport[] }>('/tenant/assessments/my-report/');
+    return res.data?.results ?? [];
+  },
+
+  async generateCommitment(id: string, payload: { use_ai?: boolean } = {}): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/commitment/generate/`, payload);
+    return res.data;
+  },
+
+  async recordCommitmentEvent(
+    id: string,
+    payload: {
+      event_type:
+        | 'COMMITMENT_PRESENTED'
+        | 'MEMBERSHIP_EXPLORED'
+        | 'CONSULTATION_REQUESTED'
+        | 'START_DATE_DISCUSSED';
+      note?: string;
+    }
+  ): Promise<{ recorded: boolean; idempotent?: boolean; event_type: string; activity_id?: string }> {
+    const res = await api.post<{
+      recorded: boolean;
+      idempotent?: boolean;
+      event_type: string;
+      activity_id?: string;
+    }>(`/tenant/assessments/${id}/commitment/event/`, payload);
+    return res.data;
+  },
+
+  async reviewCommitment(
+    id: string,
+    payload: {
+      decision: 'APPROVED' | 'DRAFT';
+      personalized_headline?: string;
+      personal_why_message?: string;
+      transformation_vision_message?: string;
+    }
+  ): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/commitment/review/`, payload);
+    return res.data;
+  },
+
+  async getRecommendations(id: string): Promise<PackageRecommendationsResponse> {
+    const res = await api.get<PackageRecommendationsResponse>(`/tenant/assessments/${id}/recommendations/`);
+    return res.data;
+  },
+
+  async selectPackage(id: string, payload: SelectPackagePayload): Promise<AssessmentSession> {
+    const res = await api.post<AssessmentSession>(`/tenant/assessments/${id}/select-package/`, payload);
     return res.data;
   },
 };

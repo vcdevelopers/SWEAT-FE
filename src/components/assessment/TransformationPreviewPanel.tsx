@@ -1,82 +1,201 @@
 import React from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Loader2, ShieldCheck, Sparkles, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Wand2,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { assessmentApi, resolveMediaUrl, type TransformationPreview, type ProjectionMetric } from '@/api/endpoints/assessmentApi';
-
-/**
- * The transformation preview.
- *
- * Shows the member's baseline beside the illustrated milestones, labelled as a simulation —
- * the module specification's "honest comparison" step. A milestone that failed pose
- * verification is reported as rejected rather than shown with a caveat, which is why the
- * rejection reasons are rendered as prominently as the images.
- */
+import {
+  assessmentApi,
+  resolveMediaUrl,
+  type ProjectionMetric,
+  type TransformationPreview,
+  type TransformationStatus,
+} from '@/api/endpoints/assessmentApi';
 
 interface TransformationPreviewPanelProps {
   assessmentId: string;
   baselineUrl?: string | null | undefined;
   consentGiven: boolean;
+  readOnly?: boolean;
   onRequestConsent?: (() => void) | undefined;
 }
+
+const STATUS_DISPLAY: Record<TransformationStatus, string> = {
+  NOT_REQUESTED: 'Generate your preview',
+  NOT_GENERATED: 'Generate your preview',
+  QUEUED: 'Waiting to generate',
+  GENERATING: 'Creating illustrations',
+  PROCESSING: 'Creating illustrations',
+  PARTIAL: 'Some milestones need attention',
+  REVIEW_REQUIRED: 'Ready for review',
+  APPROVED: 'Approved illustration',
+  COMPLETED: 'Preview generated',
+  FAILED: 'Generation unsuccessful',
+  STALE: 'Assessment updated — regenerate preview',
+  REFUSED_NO_CONSENT: 'Consent not provided',
+};
+
+const ILLUSTRATIVE_DISCLAIMER =
+  'AI-generated visualization for illustrative purposes only. Actual fitness results and appearance may vary.';
 
 export const TransformationPreviewPanel: React.FC<TransformationPreviewPanelProps> = ({
   assessmentId,
   baselineUrl,
   consentGiven,
+  readOnly = false,
   onRequestConsent,
 }) => {
+  const [selectedRenderer, setSelectedRenderer] = React.useState<'replicate' | 'morph'>('replicate');
+  const [activeMilestoneId, setActiveMilestoneId] = React.useState<string | null>(null);
+  const actionSeqRef = React.useRef(0);
+  const mediaRefreshCountRef = React.useRef(0);
+
   const { data: preview, refetch } = useQuery({
     queryKey: ['assessment-transformation', assessmentId],
     queryFn: () => assessmentApi.getTransformation(assessmentId),
     enabled: !!assessmentId,
-    // Keep the generated images on screen; don't drop or re-blank them on window focus or GC.
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,
-    // The build runs in the background (~90s of hosted image edits). While it is in progress
-    // the GET reports PROCESSING, so poll until it settles, then stop.
     refetchInterval: (query) => {
       const s = (query.state.data as TransformationPreview | undefined)?.status;
-      return s === 'PROCESSING' || s === 'QUEUED' ? 4000 : false;
+      return s === 'PROCESSING' || s === 'QUEUED' || s === 'GENERATING' ? 4000 : false;
     },
   });
 
-  const isProcessing = preview?.status === 'PROCESSING' || preview?.status === 'QUEUED';
+  const effectiveBaselineUrl = preview?.baseline_url || baselineUrl || null;
+
+  React.useEffect(() => {
+    mediaRefreshCountRef.current = 0;
+  }, [preview?.baseline_url, preview?.generated_at]);
+
+  const handleMediaLoadError = () => {
+    if (mediaRefreshCountRef.current >= 2) return;
+    mediaRefreshCountRef.current += 1;
+    void refetch();
+  };
+
+  const status: TransformationStatus = preview?.status || 'NOT_GENERATED';
+  const isProcessing = status === 'PROCESSING' || status === 'QUEUED' || status === 'GENERATING';
 
   const build = useMutation({
-    mutationFn: (renderer?: 'morph' | 'fal') => assessmentApi.buildTransformation(assessmentId, renderer),
-    onSuccess: (data) => {
-      refetch();
-      if (data.status === 'PROCESSING' || data.status === 'QUEUED') {
-        toast.info('Generating the preview — this takes about a minute.');
-      } else if (data.status === 'COMPLETED') {
+    mutationFn: (opts: { renderer: 'replicate' | 'morph'; milestone_id?: string; milestone_ids?: string[]; force?: boolean }) => {
+      const seq = ++actionSeqRef.current;
+      return assessmentApi.buildTransformation(assessmentId, opts).then((res) => ({ res, seq }));
+    },
+    onSuccess: ({ res, seq }) => {
+      if (seq !== actionSeqRef.current) return;
+      setActiveMilestoneId(null);
+      void refetch();
+      if (res.status === 'PROCESSING' || res.status === 'QUEUED' || res.status === 'GENERATING') {
+        toast.info('Generating AI preview — this may take up to a minute.');
+      } else if (res.status === 'REVIEW_REQUIRED') {
+        toast.success('AI preview ready for staff review.');
+      } else if (res.status === 'COMPLETED' || res.status === 'APPROVED') {
         toast.success('Preview generated and verified.');
-      } else if (data.status === 'PARTIAL') {
-        toast.warning('Some milestones failed verification and were discarded.');
-      } else {
-        toast.error(data.error || 'The preview could not be produced.');
+      } else if (res.status === 'PARTIAL') {
+        toast.warning('Some milestones failed verification and need attention.');
+      } else if (res.status === 'FAILED') {
+        toast.error(res.error || 'Generation unsuccessful.');
       }
     },
-    onError: (err: any) => toast.error(err?.data?.error || 'The preview could not be produced.'),
+    onError: (err: unknown) => {
+      setActiveMilestoneId(null);
+      const msg =
+        err && typeof err === 'object' && 'response' in err
+          ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
+          : undefined;
+      toast.error(msg || 'The preview could not be produced.');
+    },
   });
 
-  const milestones = preview?.milestones || {};
-  const rejected = preview?.rejected || {};
-  const hasAny = Object.keys(milestones).length > 0;
+  const review = useMutation({
+    mutationFn: (decision: 'APPROVED' | 'REJECTED' | 'REMOVE') =>
+      assessmentApi.reviewTransformation(assessmentId, { decision }),
+    onSuccess: (_res, decision) => {
+      void refetch();
+      if (decision === 'APPROVED') {
+        toast.success('Transformation preview approved for Studio TV & Member Portal.');
+      } else {
+        toast.info('Transformation preview removed.');
+      }
+    },
+    onError: (err: unknown) => {
+      const msg =
+        err && typeof err === 'object' && 'response' in err
+          ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
+          : undefined;
+      toast.error(msg || 'Could not update preview review status.');
+    },
+  });
 
-  // Click-to-zoom: the morph change is subtle, so a full-size view (with prev/next through
-  // baseline → month 1/2/3) is the only way to actually see the difference.
+  const milestones = React.useMemo(() => preview?.milestones || {}, [preview?.milestones]);
+  const rejected = React.useMemo(() => preview?.rejected || {}, [preview?.rejected]);
+  const progressMap = React.useMemo(() => preview?.milestone_progress || {}, [preview?.milestone_progress]);
+  const failedKeys = React.useMemo(() => Object.keys(rejected), [rejected]);
+  const expectedCount = preview?.expected_milestones ?? 3;
+  const acceptedCount = Object.keys(milestones).length;
+  const hasAny = acceptedCount > 0;
+  const canApprove = status === 'REVIEW_REQUIRED' && failedKeys.length === 0 && acceptedCount >= expectedCount;
+  const isBusy = build.isPending || review.isPending || isProcessing;
+
+  // On readOnly (Studio TV), hide unreviewed or stale generative illustrations
+  const hideUnapprovedImages =
+    readOnly &&
+    Boolean(preview?.is_generative) &&
+    status !== 'APPROVED';
+
+  const checkpointSlots = React.useMemo(() => {
+    const hasDynamic = ['checkpoint_1', 'checkpoint_2', 'checkpoint_3'].some(
+      (k) => milestones[k] || rejected[k],
+    );
+    if (hasDynamic) {
+      return [1, 2, 3].map((order) => {
+        const key = `checkpoint_${order}`;
+        const ms = milestones[key];
+        return {
+          key,
+          label: ms?.label || `Checkpoint ${order}`,
+        };
+      });
+    }
+    return [1, 2, 3].map((m) => ({
+      key: `month_${m}`,
+      label: `Month ${m}`,
+    }));
+  }, [milestones, rejected]);
+
   const viewable = React.useMemo(() => {
     const list: Array<{ url: string; label: string; sub?: string }> = [];
-    if (baselineUrl) list.push({ url: resolveMediaUrl(baselineUrl), label: 'Starting point', sub: 'Measured today' });
-    [1, 2, 3].forEach((m) => {
-      const ms = (milestones as any)[`month_${m}`];
-      if (ms?.url) list.push({ url: resolveMediaUrl(ms.url), label: `Month ${m}`, sub: `Waist −${ms.waist_reduction_pct}% · illustrative` });
-    });
+    if (effectiveBaselineUrl) {
+      list.push({ url: resolveMediaUrl(effectiveBaselineUrl), label: 'Starting point', sub: 'Measured today' });
+    }
+    if (!hideUnapprovedImages) {
+      checkpointSlots.forEach(({ key, label }) => {
+        const ms = milestones[key];
+        if (ms?.url) {
+          list.push({
+            url: resolveMediaUrl(ms.url),
+            label: ms.title ? `${label} · ${ms.title}` : label,
+            sub: ms.badge_label || 'AI-generated visualization · Illustrative',
+          });
+        }
+      });
+    }
     return list;
-  }, [baselineUrl, milestones]);
+  }, [effectiveBaselineUrl, milestones, checkpointSlots, hideUnapprovedImages]);
+
   const [zoomIndex, setZoomIndex] = React.useState<number | null>(null);
   const openZoom = (url?: string | null) => {
     if (!url) return;
@@ -85,110 +204,325 @@ export const TransformationPreviewPanel: React.FC<TransformationPreviewPanelProp
     if (idx >= 0) setZoomIndex(idx);
   };
 
+  const rendererBadgeLabel =
+    status === 'FAILED' && selectedRenderer === 'replicate'
+      ? 'AI Generation Failed'
+      : preview?.renderer
+        ? preview.is_generative
+          ? 'AI Preview · FLUX Kontext'
+          : 'Quick Preview · Silhouette Morph'
+        : null;
+
   return (
-    <div className="space-y-3 pt-2">
+    <div className="space-y-4 pt-2">
+      {/* Header & Staff Controls */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h4 className="text-sm font-bold text-foreground">Transformation Preview</h4>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-bold text-foreground">Transformation Preview</h4>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted border border-border text-foreground">
+              {STATUS_DISPLAY[status] || status}
+            </span>
+            {rendererBadgeLabel && (
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                  rendererBadgeLabel === 'AI Generation Failed'
+                    ? 'bg-destructive/10 text-destructive border-destructive/30'
+                    : preview?.is_generative
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                      : 'bg-muted text-muted-foreground border-border'
+                }`}
+              >
+                {rendererBadgeLabel}
+              </span>
+            )}
+          </div>
           <p className="text-[11px] text-muted-foreground">
-            An illustration of the trajectory, built from this member's own baseline photo.
+            {ILLUSTRATIVE_DISCLAIMER}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {preview?.renderer && (
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-              {preview.is_generative ? 'Generated' : 'Morph'} · {preview.renderer}
-            </span>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-[11px] gap-1.5"
-            disabled={build.isPending || isProcessing || !consentGiven}
-            onClick={() => build.mutate(undefined)}
-          >
-            {build.isPending || isProcessing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-            {isProcessing ? 'Generating…' : hasAny ? 'Rebuild' : 'Generate'}
-          </Button>
-        </div>
+
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setSelectedRenderer('replicate')}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                  selectedRenderer === 'replicate'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                FLUX Kontext AI
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedRenderer('morph')}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                  selectedRenderer === 'morph'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Quick Morph
+              </button>
+            </div>
+
+            <Button
+              size="sm"
+              variant="default"
+              className="h-8 text-[11px] gap-1.5"
+              disabled={isBusy || !consentGiven}
+              onClick={() => {
+                setActiveMilestoneId(null);
+                build.mutate({ renderer: selectedRenderer, force: hasAny });
+              }}
+            >
+              {isBusy && !activeMilestoneId ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : selectedRenderer === 'replicate' ? (
+                <Sparkles className="w-3.5 h-3.5" />
+              ) : (
+                <Wand2 className="w-3.5 h-3.5" />
+              )}
+              {isProcessing
+                ? 'Creating…'
+                : selectedRenderer === 'replicate'
+                  ? hasAny
+                    ? 'Rebuild AI Preview'
+                    : 'Generate AI Preview'
+                  : 'Quick Morph Preview'}
+            </Button>
+
+            {failedKeys.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-[11px] gap-1.5 border-amber-500/40 text-amber-600 dark:text-amber-400"
+                disabled={isBusy}
+                onClick={() => {
+                  setActiveMilestoneId(null);
+                  build.mutate({ renderer: selectedRenderer, milestone_ids: failedKeys });
+                }}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Retry Failed Stages ({failedKeys.length})
+              </Button>
+            )}
+
+            {hasAny && status !== 'APPROVED' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-[11px] gap-1.5 border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                disabled={isBusy || !canApprove}
+                title={!canApprove ? 'All stages must succeed before approving.' : undefined}
+                onClick={() => review.mutate('APPROVED')}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Approve Preview
+              </Button>
+            )}
+
+            {hasAny && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 text-[11px] gap-1 text-destructive hover:text-destructive"
+                disabled={isBusy}
+                onClick={() => review.mutate('REMOVE')}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remove
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* Status Alerts */}
       {isProcessing && (
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 flex items-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
-          <p className="text-[11px] text-foreground">
-            Generating this member's preview from their baseline photo — this usually takes about
-            a minute. You can stay on this page; it will appear automatically.
-          </p>
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
+            <p className="text-[11px] text-foreground">
+              {STATUS_DISPLAY[status]} — generating milestones in parallel from the baseline photo.
+            </p>
+          </div>
+          <span className="text-[10px] font-semibold text-primary shrink-0">
+            {Object.values(progressMap).filter((p) => p.status === 'VALIDATED').length} / {expectedCount} ready
+          </span>
         </div>
       )}
 
-      {!consentGiven && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+      {status === 'STALE' && !readOnly && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>Assessment goals, training focus, or roadmap changed. Regenerate before approving.</span>
+          </div>
+        </div>
+      )}
+
+      {status === 'REVIEW_REQUIRED' && preview?.sequence_review_warning && !readOnly && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1 text-xs text-amber-800 dark:text-amber-300">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Human Review Required — Borderline Stage Progression</p>
+              <p className="text-[11px] opacity-90">{preview.sequence_review_warning}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(status === 'PARTIAL' || status === 'FAILED') && !readOnly && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">
+                {status === 'FAILED'
+                  ? 'Automatic retries exhausted — preview could not be generated.'
+                  : 'Automatic retries completed with incomplete stages.'}
+              </p>
+              <p className="text-[11px] opacity-90">
+                {preview?.error || 'Validated milestones are preserved. Retry failed stages or switch to the non-photographic roadmap; incomplete sequences cannot be published.'}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 text-[11px] border-amber-500/40"
+            disabled={isBusy}
+            onClick={() => review.mutate('REMOVE')}
+          >
+            Use Non-Photographic Roadmap
+          </Button>
+        </div>
+      )}
+
+      {/* Non-photographic fallback notice when consent is absent */}
+      {!consentGiven ? (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
+          <p className="text-xs font-semibold text-foreground">Non-Photographic Fitness Roadmap Active</p>
           <p className="text-[11px] text-amber-600 dark:text-amber-400">
-            The member has not agreed to a generated preview. This is a separate consent from
-            posture analysis, and nothing is produced without it.
+            The member has not consented to AI transformation imagery. Quantitative targets and milestones remain available below without photographic generation.
           </p>
-          {onRequestConsent && (
-            <Button size="sm" variant="ghost" className="h-7 text-[11px] mt-1.5 px-0" onClick={onRequestConsent}>
+          {!readOnly && onRequestConsent && (
+            <Button size="sm" variant="ghost" className="h-7 text-[11px] px-0" onClick={onRequestConsent}>
               Go to consents
             </Button>
           )}
         </div>
-      )}
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-card rounded-2xl p-3 border border-border text-center space-y-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Starting point
-          </span>
-          <div className="aspect-3/4 rounded-xl overflow-hidden bg-muted flex items-center justify-center">
-            {baselineUrl ? (
-              <img src={resolveMediaUrl(baselineUrl)} alt="Baseline capture" onClick={() => openZoom(baselineUrl)} className="w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" />
-            ) : (
-              <span className="text-[10px] text-muted-foreground px-2">Not captured</span>
-            )}
-          </div>
-          <p className="text-[10px] text-muted-foreground">Measured today</p>
+      ) : hideUnapprovedImages ? (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">
+          AI transformation preview is <span className="font-semibold">{STATUS_DISPLAY[status]}</span>. Staff review &amp; approval is required before displaying on Studio TV or the Member Portal.
         </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="bg-card rounded-2xl p-3 border border-border text-center space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Starting point
+            </span>
+            <div className="aspect-3/4 rounded-xl overflow-hidden bg-muted flex items-center justify-center">
+              {effectiveBaselineUrl ? (
+                <img
+                  src={resolveMediaUrl(effectiveBaselineUrl)}
+                  alt="Baseline capture"
+                  onClick={() => openZoom(effectiveBaselineUrl)}
+                  onError={handleMediaLoadError}
+                  className="w-full h-full object-cover cursor-zoom-in transition hover:opacity-90"
+                />
+              ) : (
+                <span className="text-[10px] text-muted-foreground px-2">Not captured</span>
+              )}
+            </div>
+            <p className="text-[10px] text-muted-foreground">Measured today</p>
+          </div>
 
-        {[1, 2, 3].map((month) => {
-          const milestone = milestones[`month_${month}`];
-          const rejection = rejected[`month_${month}`];
-          return (
-            <div key={month} className="bg-card rounded-2xl p-3 border border-border text-center space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                Month {month}
-              </span>
-              <div className="aspect-3/4 rounded-xl overflow-hidden bg-muted flex items-center justify-center">
-                {milestone ? (
-                  <img src={resolveMediaUrl(milestone.url)} alt={`Illustrative month ${month}`} onClick={() => openZoom(milestone.url)} className="w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" />
-                ) : (
-                  <span className="text-[10px] text-muted-foreground px-2">
-                    {rejection ? 'Discarded' : 'Not generated'}
-                  </span>
+          {checkpointSlots.map(({ key, label }) => {
+            const milestone = milestones[key];
+            const rejection = rejected[key];
+            const msProg = progressMap[key];
+            const isRetryingThis =
+              isBusy && (activeMilestoneId === key || msProg?.status === 'GENERATING');
+
+            return (
+              <div key={key} className="bg-card rounded-2xl p-3 border border-border text-center space-y-2 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-primary block">
+                      {label}
+                    </span>
+                    {milestone?.title && (
+                      <span className="text-[10px] text-muted-foreground block truncate">
+                        {milestone.title}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="aspect-3/4 rounded-xl overflow-hidden bg-muted flex items-center justify-center relative">
+                    {isRetryingThis ? (
+                      <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                    ) : milestone ? (
+                      <img
+                        src={resolveMediaUrl(milestone.url)}
+                        alt={`Illustrative ${label}`}
+                        onClick={() => openZoom(milestone.url)}
+                        onError={handleMediaLoadError}
+                        className="w-full h-full object-cover cursor-zoom-in transition hover:opacity-90"
+                      />
+                    ) : (
+                      <span className="text-[10px] text-muted-foreground px-2">
+                        {rejection ? 'Needs retry' : 'Not generated'}
+                      </span>
+                    )}
+                  </div>
+
+                  {milestone ? (
+                    <div className="space-y-0.5">
+                      {milestone.verification?.accepted && (
+                        <p className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1">
+                          <ShieldCheck className="w-3 h-3" />
+                          {milestone.badge_label ||
+                            (status === 'APPROVED'
+                              ? 'AI-generated illustration · Reviewed'
+                              : 'Validated · Pending review')}
+                        </p>
+                      )}
+                    </div>
+                  ) : rejection ? (
+                    <p className="text-[10px] text-destructive leading-tight">{rejection}</p>
+                  ) : null}
+                </div>
+
+                {!readOnly && (milestone || rejection) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-[10px] w-full gap-1"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setActiveMilestoneId(key);
+                      build.mutate({ renderer: selectedRenderer, milestone_id: key });
+                    }}
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isRetryingThis ? 'animate-spin' : ''}`} />
+                    {rejection ? 'Retry Stage' : 'Regenerate Stage'}
+                  </Button>
                 )}
               </div>
-              {milestone ? (
-                <>
-                  <p className="text-[10px] text-muted-foreground">
-                    Waist −{milestone.waist_reduction_pct}% · illustrative
-                  </p>
-                  {milestone.verification?.accepted && (
-                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1">
-                      <ShieldCheck className="w-3 h-3" />
-                      Pose verified
-                    </p>
-                  )}
-                </>
-              ) : rejection ? (
-                <p className="text-[10px] text-destructive leading-tight">{rejection}</p>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
+      {/* Quantitative Projected Targets (independent of generated imagery) */}
       {preview?.projection && (preview.projection.waist || preview.projection.weight || preview.projection.body_fat) && (() => {
         const p = preview.projection!;
         const chip = (label: string, m?: ProjectionMetric) => m ? (
@@ -237,7 +571,7 @@ export const TransformationPreviewPanel: React.FC<TransformationPreviewPanelProp
               {spark && (
                 <div className="shrink-0 text-center">
                   {spark}
-                  <div className="text-[10px] text-muted-foreground mt-0.5">3-month trajectory</div>
+                  <div className="text-[10px] text-muted-foreground mt-0.5">Planning trajectory</div>
                 </div>
               )}
             </div>
@@ -245,11 +579,7 @@ export const TransformationPreviewPanel: React.FC<TransformationPreviewPanelProp
         );
       })()}
 
-      {preview?.disclosure && (
-        <p className="text-[10px] text-muted-foreground">{preview.disclosure}</p>
-      )}
-
-      {/* Full-size view — tap any image to compare baseline → milestones up close. */}
+      {/* Full-size lightbox comparison */}
       {zoomIndex !== null && viewable[zoomIndex] && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 sm:p-8"

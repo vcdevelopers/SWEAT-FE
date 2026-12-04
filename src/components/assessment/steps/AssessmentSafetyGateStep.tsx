@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
-import { ShieldCheck, AlertTriangle, ArrowRight, ArrowLeft, Lock } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, ArrowRight, ArrowLeft, Lock, FileUp, ExternalLink, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import type { HealthScreeningData } from '@/api/endpoints/assessmentApi';
+import { resolveMediaUrl, type HealthScreeningData } from '@/api/endpoints/assessmentApi';
 
 interface AssessmentSafetyGateStepProps {
   screeningAnswers: HealthScreeningData;
@@ -11,6 +11,13 @@ interface AssessmentSafetyGateStepProps {
   setScreeningOutcome: (val: string) => void;
   screeningCoachNotes: string;
   setScreeningCoachNotes: (val: string) => void;
+  sessionStatus?: string | undefined;
+  medicalClearanceReason?: string | undefined;
+  setMedicalClearanceReason?: ((val: string) => void) | undefined;
+  medicalClearanceFile?: File | null | undefined;
+  setMedicalClearanceFile?: ((file: File | null) => void) | undefined;
+  medicalClearanceDocUrl?: string | null | undefined;
+  isSaving?: boolean | undefined;
   onPrev: () => void;
   onNext: () => void;
 }
@@ -39,6 +46,13 @@ export const AssessmentSafetyGateStep: React.FC<AssessmentSafetyGateStepProps> =
   setScreeningOutcome,
   screeningCoachNotes,
   setScreeningCoachNotes,
+  sessionStatus,
+  medicalClearanceReason = '',
+  setMedicalClearanceReason,
+  medicalClearanceFile = null,
+  setMedicalClearanceFile,
+  medicalClearanceDocUrl = null,
+  isSaving = false,
   onPrev,
   onNext,
 }) => {
@@ -68,6 +82,11 @@ export const AssessmentSafetyGateStep: React.FC<AssessmentSafetyGateStepProps> =
 
   // Reactive outcome recommendation
   const isTestingBlocked = screeningOutcome === 'DEFER_MEDICAL_CLEARANCE' || screeningOutcome === 'STOPPED_SAFETY_CONCERNS';
+  const isResumingHalted = sessionStatus === 'DEFERRED' || sessionStatus === 'CANCELLED';
+  const requiresClearanceReason =
+    isResumingHalted &&
+    (screeningOutcome === 'CLEARED' || screeningOutcome === 'PROCEED_WITH_MODIFICATIONS');
+  const isContinueDisabled = isSaving || (requiresClearanceReason && medicalClearanceReason.trim().length === 0);
 
   return (
     <div className="space-y-6">
@@ -228,6 +247,69 @@ export const AssessmentSafetyGateStep: React.FC<AssessmentSafetyGateStepProps> =
             className="bg-muted border-border text-xs text-foreground"
           />
         </div>
+
+        {requiresClearanceReason && setMedicalClearanceReason && (
+          <div className="p-3.5 rounded-lg border border-amber-500/30 bg-amber-500/5 space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-foreground mb-1">
+                Reason for clearing / modifying deferred assessment <span className="text-destructive">*</span>
+              </label>
+              <Textarea
+                value={medicalClearanceReason}
+                onChange={(e) => setMedicalClearanceReason(e.target.value)}
+                rows={2}
+                placeholder="e.g. Doctor NOC received on 30 Nov; cleared for low-impact movement, or member signed waiver agreement."
+                className="bg-background border-border text-xs text-foreground"
+              />
+            </div>
+
+            {setMedicalClearanceFile && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Doctor NOC / Clearance letter (optional — PDF or image, max 10 MB)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border bg-background hover:bg-muted text-xs font-medium text-foreground cursor-pointer">
+                    <FileUp className="w-3.5 h-3.5" />
+                    <span>{medicalClearanceFile ? 'Replace file' : 'Upload document'}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp"
+                      className="hidden"
+                      onChange={(e) => setMedicalClearanceFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+
+                  {medicalClearanceFile && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-muted text-xs text-foreground">
+                      <span className="max-w-[200px] truncate">{medicalClearanceFile.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setMedicalClearanceFile(null)}
+                        className="text-muted-foreground hover:text-destructive"
+                        aria-label="Remove selected document"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  )}
+
+                  {medicalClearanceDocUrl && !medicalClearanceFile && (
+                    <a
+                      href={resolveMediaUrl(medicalClearanceDocUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>View uploaded letter</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Navigation Buttons */}
@@ -240,17 +322,19 @@ export const AssessmentSafetyGateStep: React.FC<AssessmentSafetyGateStepProps> =
         {isTestingBlocked ? (
           <Button
             onClick={onNext}
+            disabled={isSaving}
             className="bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold text-xs px-6 h-10 gap-2"
           >
             <Lock className="w-4 h-4" />
-            <span>Save & defer</span>
+            <span>{isSaving ? 'Saving...' : 'Save & defer'}</span>
           </Button>
         ) : (
           <Button
             onClick={onNext}
+            disabled={isContinueDisabled}
             className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs px-6 h-10 gap-2"
           >
-            <span>Continue</span>
+            <span>{isSaving ? 'Saving...' : 'Continue'}</span>
             <ArrowRight className="w-4 h-4" />
           </Button>
         )}

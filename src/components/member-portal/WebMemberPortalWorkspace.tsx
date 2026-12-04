@@ -84,6 +84,7 @@
 // SECTION 1: IMPORTS & CORE DEPENDENCIES
 // ============================================================================
 import * as React from "react";
+import { MemberAssessmentReportPanel } from "./MemberAssessmentReportPanel";
 import { format, parseISO, addDays, isSameDay } from "date-fns";
 import {
   Lock,
@@ -4924,6 +4925,7 @@ function WebMemberPortalWorkspaceInner() {
     ...(SHOW_MEMBER_PT ? [{ id: "pt", label: "Personal Training (PT)", icon: Dumbbell, iconColor: "text-orange-500" }] : []),
     { id: "passbook", label: "Membership & Passbook", icon: CreditCard, iconColor: "text-violet-500" },
     { id: "parq", label: "PAR-Q Health Clearance", icon: HeartPulse, iconColor: "text-emerald-500" },
+    { id: "assessment", label: "My Assessment Report", icon: Award, iconColor: "text-amber-500" },
     { id: "nutrition", label: "Nutrition & Wellness", icon: Utensils, iconColor: "text-emerald-500" },
     ...(isCommunityEnabled ? [{ id: "community", label: "Community", icon: Flame, iconColor: "text-rose-500" }] : []),
     { id: "profile", label: "My Profile", icon: User, iconColor: "text-cyan-500" },
@@ -8282,6 +8284,10 @@ function WebMemberPortalWorkspaceInner() {
           {/* ========================================================================= */}
           <TabsContent value="community" className="space-y-6">
             <MemberCommunityTab />
+          </TabsContent>
+
+          <TabsContent value="assessment" className="space-y-6">
+            <MemberAssessmentReportPanel />
           </TabsContent>
         </Tabs>
       </main>

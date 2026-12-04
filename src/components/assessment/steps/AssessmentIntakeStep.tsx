@@ -14,8 +14,18 @@ interface AssessmentIntakeStepProps {
   setMemberName: (val: string) => void;
   memberPhone: string;
   setMemberPhone: (val: string) => void;
+  manualEmail?: string;
+  setManualEmail?: (val: string) => void;
+  manualGender?: string;
+  setManualGender?: (val: string) => void;
+  manualDob?: string;
+  setManualDob?: (val: string) => void;
+  leadId?: string | null;
+  isSubmittingLead?: boolean;
   assessmentType: string;
   setAssessmentType: (val: string) => void;
+  hasCompletedInitialBaseline?: boolean;
+  checkingInitialBaseline?: boolean;
   trainingExperience: string;
   setTrainingExperience: (val: string) => void;
   activityLevel: string;
@@ -36,8 +46,18 @@ export const AssessmentIntakeStep: React.FC<AssessmentIntakeStepProps> = ({
   setMemberName,
   memberPhone,
   setMemberPhone,
+  manualEmail = '',
+  setManualEmail,
+  manualGender = '',
+  setManualGender,
+  manualDob = '',
+  setManualDob,
+  leadId = null,
+  isSubmittingLead = false,
   assessmentType,
   setAssessmentType,
+  hasCompletedInitialBaseline = false,
+  checkingInitialBaseline = false,
   trainingExperience,
   setTrainingExperience,
   activityLevel,
@@ -48,7 +68,14 @@ export const AssessmentIntakeStep: React.FC<AssessmentIntakeStepProps> = ({
   setUserNotes,
   onNext,
 }) => {
-  const isFormValid = memberName.trim().length > 0;
+  const invalidRepeatedInitial = hasCompletedInitialBaseline && assessmentType === 'INITIAL';
+  const hasValidManualPhone = !manualEntry || memberPhone.replace(/\D/g, '').length >= 7;
+  const isFormValid =
+    memberName.trim().length > 0 &&
+    hasValidManualPhone &&
+    !invalidRepeatedInitial &&
+    !checkingInitialBaseline &&
+    !isSubmittingLead;
 
   return (
     <div className="space-y-6">
@@ -81,6 +108,13 @@ export const AssessmentIntakeStep: React.FC<AssessmentIntakeStepProps> = ({
           setManualName={setMemberName}
           manualPhone={memberPhone}
           setManualPhone={setMemberPhone}
+          manualEmail={manualEmail}
+          setManualEmail={setManualEmail}
+          manualGender={manualGender}
+          setManualGender={setManualGender}
+          manualDob={manualDob}
+          setManualDob={setManualDob}
+          leadId={leadId}
           manualMode={manualEntry}
           setManualMode={setManualEntry}
         />
@@ -93,10 +127,17 @@ export const AssessmentIntakeStep: React.FC<AssessmentIntakeStepProps> = ({
             onChange={(e) => setAssessmentType(e.target.value)}
             className="w-full h-10 rounded-md bg-card border border-border px-3 text-sm text-foreground focus:outline-none focus:border-amber-500"
           >
-            <option value="INITIAL">Initial baseline</option>
+            <option value="INITIAL" disabled={hasCompletedInitialBaseline}>
+              First baseline assessment test
+            </option>
             <option value="REASSESSMENT">Reassessment</option>
             <option value="PROGRESS_CHECK">Progress check</option>
           </select>
+          {hasCompletedInitialBaseline && (
+            <p className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+              This member has already completed their first baseline assessment test. Only reassessment or progress check is allowed.
+            </p>
+          )}
         </div>
 
         {/* Training Experience */}
@@ -166,7 +207,7 @@ export const AssessmentIntakeStep: React.FC<AssessmentIntakeStepProps> = ({
           disabled={!isFormValid}
           className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs px-6 h-10 gap-2"
         >
-          <span>Continue</span>
+          <span>{isSubmittingLead ? 'Creating Lead...' : 'Continue'}</span>
           <ArrowRight className="w-4 h-4" />
         </Button>
       </div>

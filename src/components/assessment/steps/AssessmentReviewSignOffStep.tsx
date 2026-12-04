@@ -1,30 +1,23 @@
 import React from 'react';
-import { Award, Package as PackageIcon, CheckCircle2, ShieldCheck, ArrowLeft, Send, Lock } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import type { AssessmentSession, CapabilityMatrix } from '@/api/endpoints/assessmentApi';
+import type {
+  AllergiesStatus,
+  AssessmentSession,
+  DietaryPreference,
+} from '@/api/endpoints/assessmentApi';
+import { AssessmentNutritionSection } from './AssessmentNutritionSection';
+import { AssessmentCommitmentReviewSection } from './AssessmentCommitmentReviewSection';
+import { RecommendationSection } from '../recommendations/RecommendationSection';
 
 interface AssessmentReviewSignOffStepProps {
   session: AssessmentSession | null;
-  capabilityMatrix: CapabilityMatrix;
   consentBody: boolean;
   setConsentBody: (val: boolean) => void;
   consentPhotos: boolean;
   setConsentPhotos: (val: boolean) => void;
   consentAi: boolean;
   setConsentAi: (val: boolean) => void;
-  consentSecondary: boolean;
-  setConsentSecondary: (val: boolean) => void;
-  memberAcknowledged: boolean;
-  setMemberAcknowledged: (val: boolean) => void;
-  coachStrengths: string;
-  setCoachStrengths: (val: string) => void;
-  coachAreasToDevelop: string;
-  setCoachAreasToDevelop: (val: string) => void;
-  workoutPrescription: string;
-  setWorkoutPrescription: (val: string) => void;
-  dietPrescription: string;
-  setDietPrescription: (val: string) => void;
   reassessmentWeeks: number;
   setReassessmentWeeks: (val: number) => void;
   consentImageGeneration: boolean;
@@ -33,10 +26,17 @@ interface AssessmentReviewSignOffStepProps {
   setMemberAcknowledgementName: (val: string) => void;
   coachSignOffName: string;
   setCoachSignOffName: (val: string) => void;
-  agreedFirstMilestone: string;
-  setAgreedFirstMilestone: (val: string) => void;
-  goalReviewDate: string;
-  setGoalReviewDate: (val: string) => void;
+  dietaryPreference: DietaryPreference;
+  setDietaryPreference: (val: DietaryPreference) => void;
+  allergiesStatus: AllergiesStatus;
+  setAllergiesStatus: (val: AllergiesStatus) => void;
+  foodAllergiesText: string;
+  setFoodAllergiesText: (val: string) => void;
+  foodsToAvoid: string;
+  setFoodsToAvoid: (val: string) => void;
+  mealTimingNotes: string;
+  setMealTimingNotes: (val: string) => void;
+  onSessionUpdated: (updated: AssessmentSession) => void;
   isApproving: boolean;
   onApproveAndSignOff: () => void;
   onPrev: () => void;
@@ -44,25 +44,12 @@ interface AssessmentReviewSignOffStepProps {
 
 export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepProps> = ({
   session,
-  capabilityMatrix,
   consentBody,
   setConsentBody,
   consentPhotos,
   setConsentPhotos,
   consentAi,
   setConsentAi,
-  consentSecondary,
-  setConsentSecondary,
-  memberAcknowledged,
-  setMemberAcknowledged,
-  coachStrengths,
-  setCoachStrengths,
-  coachAreasToDevelop,
-  setCoachAreasToDevelop,
-  workoutPrescription,
-  setWorkoutPrescription,
-  dietPrescription,
-  setDietPrescription,
   reassessmentWeeks,
   setReassessmentWeeks,
   consentImageGeneration,
@@ -71,15 +58,22 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
   setMemberAcknowledgementName,
   coachSignOffName,
   setCoachSignOffName,
-  agreedFirstMilestone,
-  setAgreedFirstMilestone,
-  goalReviewDate,
-  setGoalReviewDate,
+  dietaryPreference,
+  setDietaryPreference,
+  allergiesStatus,
+  setAllergiesStatus,
+  foodAllergiesText,
+  setFoodAllergiesText,
+  foodsToAvoid,
+  setFoodsToAvoid,
+  mealTimingNotes,
+  setMealTimingNotes,
+  onSessionUpdated,
   isApproving,
   onApproveAndSignOff,
   onPrev,
 }) => {
-  const recPkg = session?.recommended_package;
+  const matrix = session?.capability_matrix || {};
 
   return (
     <div className="space-y-6">
@@ -102,49 +96,114 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
         </div>
       </div>
 
-      {/* Domain Capability Matrix Summary */}
-      <div className="p-4 rounded-xl bg-card border border-border space-y-3">
-        <div className="flex items-center gap-2 text-foreground">
-          <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          <h3 className="text-xs font-bold uppercase tracking-wider">Capability</h3>
-        </div>
+      {/* Movement baseline */}
+      <div className="p-5 rounded-xl bg-card border border-border space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Movement baseline</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
           {Object.entries({
-            'Lower Body': capabilityMatrix.lower_body || 'Developing',
-            'Upper Body': capabilityMatrix.upper_body || 'Developing',
-            'Core': capabilityMatrix.core || 'Developing',
-            'Balance': capabilityMatrix.balance || 'Developing',
-            'Mobility': capabilityMatrix.mobility || 'Within Protocol',
-            'Cardio': capabilityMatrix.cardiovascular || 'Baseline',
-          }).map(([domain, status]) => (
-            <div key={domain} className="p-2.5 rounded-lg bg-muted/80 border border-border/60 text-center">
-              <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-0.5">{domain}</span>
-              <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">{status}</span>
-            </div>
-          ))}
+            'Lower Body': matrix.lower_body,
+            'Upper Body': matrix.upper_body,
+            'Core': matrix.core,
+            'Balance': matrix.balance,
+            'Mobility': matrix.mobility,
+            'Cardio': matrix.cardiovascular,
+            'Functional': matrix.functional_movement,
+          }).map(([k, v]) => {
+            const assessed = !!v && v !== 'Not assessed';
+            return (
+              <div key={k} className="p-2.5 rounded-lg bg-muted border border-border text-center">
+                <span className="text-[10px] text-muted-foreground block uppercase font-bold">{k}</span>
+                <span className={`text-xs font-semibold ${assessed ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                  {v || 'Not assessed'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Recommended Catalog Package Card */}
-      {recPkg && (
-        <div className="p-5 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-              <PackageIcon className="w-5 h-5" />
-              <span className="text-xs font-bold uppercase tracking-wider">Recommended package</span>
+      {/* Goal Roadmap & Calorie Summary */}
+      {(session?.timeline_estimate || session?.vitals?.daily_calorie_target) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {session?.timeline_estimate && (
+            <div className="p-4 rounded-xl bg-card border border-border space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                Goal Roadmap
+              </div>
+              <div className="text-xl font-black text-foreground">
+                {session.timeline_estimate.estimated_days_display || 'Needs measurable target'}
+              </div>
+              {session.timeline_estimate.illustrative_range_display && (
+                <div className="text-[11px] text-muted-foreground">
+                  Illustrative planning range: {session.timeline_estimate.illustrative_range_display}
+                  {session.timeline_estimate.estimation_method
+                    ? ` · ${session.timeline_estimate.estimation_method.replace(/_/g, ' ')}`
+                    : ''}
+                </div>
+              )}
+              {session.timeline_estimate.milestones && session.timeline_estimate.milestones.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {session.timeline_estimate.milestones.map((cp) => (
+                    <div key={cp.id} className="rounded-lg bg-muted/70 border border-border px-2 py-1.5 text-center">
+                      <span className="text-[10px] text-muted-foreground block">Checkpoint {cp.order}</span>
+                      <span className="text-xs font-bold text-foreground">{cp.label}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {session.timeline_estimate.disclosure && (
+                <p className="text-[10px] text-muted-foreground italic">{session.timeline_estimate.disclosure}</p>
+              )}
             </div>
-            <span className="text-xs font-bold text-foreground px-2.5 py-1 rounded bg-muted border border-border">
-              ₹{recPkg.price ? recPkg.price.toLocaleString('en-IN') : 'Custom'}
-            </span>
-          </div>
-          <div>
-            <h4 className="text-base font-bold text-foreground">{recPkg.name || 'Studio Program'}</h4>
-            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-              {recPkg.reason || 'Matched directly to member commitment and goal profile.'}
-            </p>
-          </div>
+          )}
+
+          {session?.vitals?.daily_calorie_target && (
+            <div className="p-4 rounded-xl bg-card border border-border space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Daily Nutrition Targets
+              </div>
+              <div className="text-xl font-black text-foreground">
+                {session.vitals.daily_calorie_target} kcal / day
+              </div>
+              {session.vitals.macros && (
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-lg bg-muted/70 border border-border px-2 py-1.5">
+                    <span className="text-[10px] text-muted-foreground block">Protein</span>
+                    <span className="text-xs font-bold text-foreground">{session.vitals.macros.protein_g ?? '—'}g</span>
+                  </div>
+                  <div className="rounded-lg bg-muted/70 border border-border px-2 py-1.5">
+                    <span className="text-[10px] text-muted-foreground block">Carbs</span>
+                    <span className="text-xs font-bold text-foreground">{session.vitals.macros.carbs_g ?? '—'}g</span>
+                  </div>
+                  <div className="rounded-lg bg-muted/70 border border-border px-2 py-1.5">
+                    <span className="text-[10px] text-muted-foreground block">Fat</span>
+                    <span className="text-xs font-bold text-foreground">{session.vitals.macros.fat_g ?? '—'}g</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
+
+      {/* R6: Recommended Membership & Alternatives */}
+      <RecommendationSection session={session} onSessionUpdated={onSessionUpdated} />
+
+      {/* Phase 2: Reviewed 15-Day Starter Nutrition & Onboarding */}
+      <AssessmentNutritionSection
+        session={session}
+        dietaryPreference={dietaryPreference}
+        setDietaryPreference={setDietaryPreference}
+        allergiesStatus={allergiesStatus}
+        setAllergiesStatus={setAllergiesStatus}
+        foodAllergiesText={foodAllergiesText}
+        setFoodAllergiesText={setFoodAllergiesText}
+        foodsToAvoid={foodsToAvoid}
+        setFoodsToAvoid={setFoodsToAvoid}
+        mealTimingNotes={mealTimingNotes}
+        setMealTimingNotes={setMealTimingNotes}
+        onSessionUpdated={onSessionUpdated}
+      />
 
       {/* Step 6 of 6: Explicit Opt-In Consents (Default False) */}
       <div className="p-5 rounded-xl bg-card border border-border space-y-3.5">
@@ -196,19 +255,6 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
             </div>
           </label>
 
-          <label className="flex items-start gap-3 p-3 rounded-lg bg-muted/60 border border-border/50 cursor-pointer hover:bg-muted transition-colors">
-            <input
-              type="checkbox"
-              checked={consentSecondary}
-              onChange={(e) => setConsentSecondary(e.target.checked)}
-              className="mt-0.5 accent-amber-500 rounded"
-            />
-            <div className="text-xs">
-              <span className="font-semibold text-foreground">Anonymised research</span>
-              <p className="text-muted-foreground mt-0.5">Optional. Anonymised, used to improve benchmarks.</p>
-            </div>
-          </label>
-
           {/* Generating a picture of a member's future body is a separate act from
               analysing their posture, so it carries its own opt-in. */}
           <label className="flex items-start gap-3 p-3 rounded-lg bg-muted/60 border border-border/50 cursor-pointer hover:bg-muted transition-colors">
@@ -226,67 +272,19 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
             </div>
           </label>
         </div>
-
-        <div className="pt-2 border-t border-border">
-          <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={memberAcknowledged}
-              onChange={(e) => setMemberAcknowledged(e.target.checked)}
-              className="accent-amber-500 rounded"
-            />
-            <span>Member acknowledged this in person</span>
-          </label>
-        </div>
       </div>
 
-      {/* Coach Prescriptions */}
-      <div className="p-4 rounded-xl bg-card border border-border space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Prescriptions</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Strengths</label>
-            <Textarea
-              value={coachStrengths}
-              onChange={(e) => setCoachStrengths(e.target.value)}
-              rows={2}
-              placeholder="e.g. Excellent hip hinge mechanics, strong core endurance."
-              className="bg-muted border-border text-xs text-foreground"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Areas to Develop</label>
-            <Textarea
-              value={coachAreasToDevelop}
-              onChange={(e) => setCoachAreasToDevelop(e.target.value)}
-              rows={2}
-              placeholder="e.g. Thoracic spine mobility, ankle dorsiflexion."
-              className="bg-muted border-border text-xs text-foreground"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Training plan</label>
-            <Textarea
-              value={workoutPrescription}
-              onChange={(e) => setWorkoutPrescription(e.target.value)}
-              rows={2}
-              placeholder="e.g. 3x weekly Reformer Pilates focusing on pelvic neutral."
-              className="bg-muted border-border text-xs text-foreground"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Nutrition plan</label>
-            <Textarea
-              value={dietPrescription}
-              onChange={(e) => setDietPrescription(e.target.value)}
-              rows={2}
-              placeholder="e.g. 100g daily protein, ~2.5L water daily."
-              className="bg-muted border-border text-xs text-foreground"
-            />
-          </div>
-        </div>
+      {/* Phase 4 Enhancement: Commitment Preview & Approval */}
+      <AssessmentCommitmentReviewSection
+        session={session}
+        onSessionUpdated={onSessionUpdated}
+      />
 
-        <div className="pt-2">
+      {/* Reassessment & Sign-off */}
+      <div className="p-4 rounded-xl bg-card border border-border space-y-3">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">Reassessment & Sign-Off</h3>
+
+        <div>
           <label className="block text-xs font-medium text-muted-foreground mb-1">Reassess in (weeks)</label>
           <select
             value={reassessmentWeeks}
@@ -298,28 +296,6 @@ export const AssessmentReviewSignOffStep: React.FC<AssessmentReviewSignOffStepPr
             <option value={8}>8 Weeks</option>
             <option value={12}>12 Weeks</option>
           </select>
-        </div>
-
-        {/* Section 12 closes with something concrete to work toward and a date to check it. */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Agreed first milestone</label>
-            <input
-              value={agreedFirstMilestone}
-              onChange={(e) => setAgreedFirstMilestone(e.target.value)}
-              placeholder="e.g. Three sessions a week for four weeks"
-              className="w-full h-9 rounded bg-muted border border-border px-3 text-xs text-foreground"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Review date</label>
-            <input
-              type="date"
-              value={goalReviewDate}
-              onChange={(e) => setGoalReviewDate(e.target.value)}
-              className="w-full h-9 rounded bg-muted border border-border px-3 text-xs text-foreground"
-            />
-          </div>
         </div>
 
         {/* Section 16 sign-off. Typed confirmations, stamped server-side at approval. */}
