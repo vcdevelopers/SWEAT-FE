@@ -887,6 +887,7 @@ export const AssessmentStudioWorkspace: React.FC<AssessmentStudioWorkspaceProps>
         {currentStep === 'tv_display' && (
           <AssessmentTvDisplayStep
             session={activeSession}
+            consentImageGeneration={consentImageGeneration}
             onNewSession={resetAll}
             onReturnToSafetyGate={() => setCurrentStep('safety_gate')}
           />

@@ -141,33 +141,79 @@ export interface TimelineEstimate {
   unit?: string;
 }
 
+export type TransformationStatus =
+  | 'NOT_REQUESTED'
+  | 'NOT_GENERATED'
+  | 'QUEUED'
+  | 'GENERATING'
+  | 'PROCESSING'
+  | 'REVIEW_REQUIRED'
+  | 'APPROVED'
+  | 'COMPLETED'
+  | 'PARTIAL'
+  | 'FAILED'
+  | 'STALE'
+  | 'REFUSED_NO_CONSENT';
+
 export interface TransformationMilestone {
   id?: string;
   order?: number;
   offset_days?: number;
   label?: string;
+  title?: string;
+  visual_stage?: 'EARLY' | 'DEVELOPING' | 'TARGET' | string;
+  goal?: string;
+  training_focus?: string[];
+  image_type?: string;
+  is_prediction?: boolean;
+  badge_label?: string;
+  attempt?: number;
+  attempts_used?: number;
   url: string;
-  waist_reduction_pct: number;
-  verification: {
+  waist_reduction_pct?: number;
+  review_status?: string;
+  verification?: {
     accepted: boolean;
     worst_joint?: string;
     worst_drift_ratio?: number;
     threshold?: number;
+    requires_human_review?: boolean;
   };
 }
 
 export interface TransformationPreview {
-  status: 'NOT_REQUESTED' | 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'REFUSED_NO_CONSENT';
+  status: TransformationStatus;
+  baseline_url?: string | null;
   generated_at?: string | null;
+  reviewed_at?: string | null;
   renderer?: string;
+  provider?: string;
+  model?: string;
+  prompt_version?: string;
+  source_hash?: string;
+  generation_request_id?: string;
+  generation_attempt?: number;
+  expected_milestones?: number;
+  total_cost_usd?: number;
+  milestone_progress?: Record<string, { status: string; attempts?: number; error?: string }>;
+  review_status?: string;
   is_generative?: boolean;
   cost_per_image_usd?: number;
   is_simulation?: boolean;
+  cached?: boolean;
   disclosure?: string;
+  disclaimer?: string;
   accepted_count?: number;
   planning_duration_days?: number;
   milestones?: Record<string, TransformationMilestone>;
   rejected?: Record<string, string>;
+  sequence_review_warning?: string;
+  review_checklist?: string[];
+  sequence_validation?: {
+    status?: string;
+    passed?: boolean;
+    warnings?: Array<{ milestone_id: string; from_id?: string; classification: string; reason: string }>;
+  };
   error?: string;
   projection?: TransformationProjection;
 }
@@ -1104,10 +1150,25 @@ export const assessmentApi = {
 
   /** The served test catalogue: every test the battery can run, with its fields. */
   /** Builds the milestone previews. Refused without consent_image_generation. */
-  async buildTransformation(id: string, renderer?: 'morph' | 'fal'): Promise<TransformationPreview> {
-    const res = await api.post<TransformationPreview>(
-      `/tenant/assessments/${id}/transformation/`, renderer ? { renderer } : {},
-    );
+  async buildTransformation(
+    id: string,
+    options?:
+      | 'morph'
+      | 'fal'
+      | 'replicate'
+      | { renderer?: 'morph' | 'fal' | 'replicate'; milestone_id?: string; milestone_ids?: string[]; force?: boolean },
+  ): Promise<TransformationPreview> {
+    const payload = typeof options === 'string' ? { renderer: options } : (options ?? {});
+    const res = await api.post<TransformationPreview>(`/tenant/assessments/${id}/transformation/`, payload);
+    return res.data;
+  },
+
+  /** Staff review/approval/removal gate for generated transformation previews. */
+  async reviewTransformation(
+    id: string,
+    payload: { decision: 'APPROVED' | 'REJECTED' | 'REMOVE'; review_notes?: string },
+  ): Promise<TransformationPreview> {
+    const res = await api.post<TransformationPreview>(`/tenant/assessments/${id}/transformation/review/`, payload);
     return res.data;
   },
 

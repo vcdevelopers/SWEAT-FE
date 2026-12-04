@@ -3,7 +3,7 @@
  * Handles JWT Bearer authorization headers and HttpOnly cookie transmission.
  */
 
-import { getAccessToken, refreshAccessToken } from '../auth/tokenManager';
+import { ensureValidAccessToken, getAccessToken, refreshAccessToken } from '../auth/tokenManager';
 
 function getBaseUrl(): string {
   const envUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
@@ -33,7 +33,15 @@ async function request<T>(
   endpoint: string,
   options: CustomRequestInit = {}
 ): Promise<ApiResponse<T>> {
-  const token = getAccessToken();
+  const isAuthEndpoint =
+    endpoint.includes('/auth/login/') ||
+    endpoint.includes('/auth/token/refresh/') ||
+    endpoint.includes('/auth/logout/') ||
+    endpoint.includes('/auth/mfa/');
+
+  const token = isAuthEndpoint || options._retry
+    ? getAccessToken()
+    : await ensureValidAccessToken();
   const headers = new Headers(options.headers || {});
 
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -92,12 +100,6 @@ async function request<T>(
   });
 
   // Handle 401 Unauthorized: Attempt token refresh once, except for auth endpoints
-  const isAuthEndpoint =
-    endpoint.includes('/auth/login/') ||
-    endpoint.includes('/auth/token/refresh/') ||
-    endpoint.includes('/auth/logout/') ||
-    endpoint.includes('/auth/mfa/');
-
   if (res.status === 401 && !options._retry && !isAuthEndpoint) {
     const newToken = await refreshAccessToken();
     if (newToken) {

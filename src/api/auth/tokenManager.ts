@@ -328,6 +328,24 @@ export async function refreshAccessToken(): Promise<string | null> {
   return _refreshPromise;
 }
 
+/**
+ * Returns a non-expiring access token, proactively coalescing onto refreshAccessToken()
+ * when missing or within `leewayMs` of expiry (unless explicitly logged out).
+ */
+export async function ensureValidAccessToken(leewayMs = 15_000): Promise<string | null> {
+  if (isExplicitlyLoggedOut()) {
+    return null;
+  }
+  const current = getAccessToken();
+  if (current) {
+    const payload = decodeToken(current);
+    if (payload && payload.exp * 1000 - Date.now() > leewayMs) {
+      return current;
+    }
+  }
+  return refreshAccessToken();
+}
+
 // -----------------------------------------------------------------
 // Token Utilities
 // -----------------------------------------------------------------

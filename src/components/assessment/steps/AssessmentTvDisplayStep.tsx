@@ -36,12 +36,14 @@ function formatGoalLabel(raw?: string | null): string {
 
 interface AssessmentTvDisplayStepProps {
   session: AssessmentSession | null;
+  consentImageGeneration?: boolean;
   onNewSession: () => void;
   onReturnToSafetyGate?: (() => void) | undefined;
 }
 
 export const AssessmentTvDisplayStep: React.FC<AssessmentTvDisplayStepProps> = ({
   session,
+  consentImageGeneration,
   onNewSession,
   onReturnToSafetyGate,
 }) => {
@@ -302,8 +304,10 @@ export const AssessmentTvDisplayStep: React.FC<AssessmentTvDisplayStepProps> = (
         <div className="p-5 rounded-xl bg-card border border-border">
           <TransformationPreviewPanel
             assessmentId={session.id}
-            baselineUrl={(session as any)?.photos?.front || session.photo_front_url}
-            consentGiven={!!(session as any)?.consent_image_generation}
+            baselineUrl={(session as { photos?: { front?: string } })?.photos?.front || session.photo_front_url}
+            consentGiven={Boolean(
+              consentImageGeneration ?? (session as { consent_image_generation?: boolean })?.consent_image_generation
+            )}
           />
         </div>
       )}
