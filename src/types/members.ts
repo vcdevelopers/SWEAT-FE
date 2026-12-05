@@ -38,6 +38,7 @@ export interface Member {
   id: string;
   tenant_id?: string;
   member_number: string;
+  membership_number?: string;
   name: string;
   first_name: string;
   last_name: string;
@@ -58,6 +59,7 @@ export interface Member {
   program_name: string;
   package_id?: string;
   package_name: string;
+  is_trial?: boolean;
   package_version_name: string;
   start_date?: string | null;
   expiry_date?: string | null;
@@ -85,6 +87,7 @@ export interface Member {
     status: string;
     start_date: string;
     end_date: string;
+    is_trial?: boolean;
   };
 }
 

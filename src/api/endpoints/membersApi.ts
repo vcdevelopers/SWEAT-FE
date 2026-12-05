@@ -22,6 +22,7 @@ export interface MemberFilterParams {
   program_id?: string;
   package_id?: string;
   quick_view?: 'all' | 'active' | 'expiring_soon' | 'expired' | 'frozen' | 'outstanding';
+  plan_type?: 'all' | 'memberships_only' | 'trial_only';
   format?: 'flat' | 'paginated';
 }
 
