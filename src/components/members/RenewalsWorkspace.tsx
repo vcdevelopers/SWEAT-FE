@@ -17,19 +17,13 @@ import {
   Calendar,
   Search,
   RefreshCw,
-  Clock,
   ArrowRight,
   AlertTriangle,
   CheckCircle2,
   Building2,
-  Phone,
-  Mail,
   ChevronLeft,
   ChevronRight,
-  Dumbbell,
-  DollarSign,
-  Sparkles,
-  Inbox,
+  Filter,
 } from 'lucide-react';
 import { membersApi } from '@/api/endpoints/membersApi';
 import type { Member } from '@/types/members';
@@ -37,12 +31,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { RenewModal } from './modals/MemberActionModals';
 import { useGlobalSearchSync } from '@/hooks/useGlobalSearchSync';
 import { usePermissions } from '@/lib/permissions';
 import { formatDisplayPhone } from '@/lib/phonePrivacy';
 
 type RenewalTab = 'expiring_soon' | 'expired' | 'all';
+type PlanTypeFilter = 'memberships_only' | 'all' | 'trial_only';
 
 export const RenewalsWorkspace: React.FC = () => {
   const navigate = useNavigate();
@@ -51,6 +53,7 @@ export const RenewalsWorkspace: React.FC = () => {
   const { canViewPhoneNumber } = usePermissions();
 
   const [activeTab, setActiveTab] = useState<RenewalTab>('expiring_soon');
+  const [planType, setPlanType] = useState<PlanTypeFilter>('memberships_only');
   const [searchTerm, setSearchTerm] = useState('');
   const { handleSearchChange } = useGlobalSearchSync(searchTerm, setSearchTerm);
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -72,10 +75,10 @@ export const RenewalsWorkspace: React.FC = () => {
     };
   }, [searchTerm]);
 
-  // Reset page when tab or branch changes
+  // Reset page when tab, plan type, or branch changes
   useEffect(() => {
     setPage(1);
-  }, [activeTab, locationId]);
+  }, [activeTab, planType, locationId]);
 
   const branchId = locationId && locationId !== 'all' ? locationId : undefined;
 
@@ -88,16 +91,22 @@ export const RenewalsWorkspace: React.FC = () => {
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ['member-renewals', activeTab, debouncedSearch, branchId, page],
-    queryFn: () =>
-      membersApi.getMembers({
-        quick_view: activeTab === 'all' ? undefined : activeTab,
-        status: activeTab === 'all' ? 'ACTIVE' : undefined,
-        search: debouncedSearch || undefined,
-        branch_id: branchId,
+    queryKey: ['member-renewals', activeTab, planType, debouncedSearch, branchId, page],
+    queryFn: () => {
+      const params: import('@/api/endpoints/membersApi').MemberFilterParams = {
+        plan_type: planType,
         page,
         page_size: PAGE_SIZE,
-      }),
+      };
+      if (activeTab === 'all') {
+        params.status = 'ACTIVE';
+      } else {
+        params.quick_view = activeTab;
+      }
+      if (debouncedSearch) params.search = debouncedSearch;
+      if (branchId) params.branch_id = branchId;
+      return membersApi.getMembers(params);
+    },
   });
 
   const members = responseData?.results || [];
@@ -185,14 +194,39 @@ export const RenewalsWorkspace: React.FC = () => {
             </button>
           </div>
 
-          <div className="relative flex-1 sm:max-w-xs">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchTerm}
-              onChange={handleSearchChange}
-              placeholder="Search by name, phone, email, or #..."
-              className="pl-9 h-9 text-xs"
-            />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 sm:justify-end">
+            <Select
+              value={planType}
+              onValueChange={(value) => setPlanType(value as PlanTypeFilter)}
+            >
+              <SelectTrigger className="h-9 w-full sm:w-[220px] text-xs" aria-label="Filter by plan type">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  <SelectValue placeholder="Plan type" />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="memberships_only" className="text-xs">
+                  Memberships Only (No Trials)
+                </SelectItem>
+                <SelectItem value="all" className="text-xs">
+                  All Plans (With Trials)
+                </SelectItem>
+                <SelectItem value="trial_only" className="text-xs">
+                  Trials Only
+                </SelectItem>
+              </SelectContent>
+            </Select>
+
+            <div className="relative flex-1 sm:max-w-xs">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchTerm}
+                onChange={handleSearchChange}
+                placeholder="Search by name, phone, email, or #..."
+                className="pl-9 h-9 text-xs"
+              />
+            </div>
           </div>
         </div>
 
@@ -220,7 +254,9 @@ export const RenewalsWorkspace: React.FC = () => {
               <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
               <h3 className="font-semibold text-base">Failed to load renewals data</h3>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                {(error as any)?.message || 'An unexpected error occurred while querying membership renewals.'}
+                {error instanceof Error
+                  ? error.message
+                  : 'An unexpected error occurred while querying membership renewals.'}
               </p>
               <Button size="sm" variant="outline" onClick={() => refetch()} className="text-xs">
                 Retry Query
@@ -257,8 +293,11 @@ export const RenewalsWorkspace: React.FC = () => {
                 <tbody className="divide-y divide-border/60">
                   {members.map((member) => {
                     const daysLeft = calculateDaysLeft(member.expiry_date);
-                    const isExpired = daysLeft !== null && daysLeft < 0;
-                    const isExpiringSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
+                    const isExpiredByDate = daysLeft !== null && daysLeft < 0;
+                    const isMembershipExpired =
+                      member.membership_status === 'EXPIRED' || member.status === 'EXPIRED';
+                    const isExpiringSoon =
+                      !isMembershipExpired && daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
 
                     return (
                       <tr
@@ -291,7 +330,19 @@ export const RenewalsWorkspace: React.FC = () => {
 
                         {/* Package / Plan */}
                         <td className="py-3 px-4">
-                          <div className="font-medium text-foreground">{member.package_name || 'Standard Membership'}</div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium text-foreground">
+                              {member.package_name || 'Standard Membership'}
+                            </span>
+                            {member.is_trial && (
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] py-0 px-1.5 bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
+                              >
+                                Trial
+                              </Badge>
+                            )}
+                          </div>
                           <div className="text-[10px] text-muted-foreground">
                             {member.program_name || 'Fitness Program'}
                           </div>
@@ -309,9 +360,13 @@ export const RenewalsWorkspace: React.FC = () => {
                         <td className="py-3 px-4">
                           <div>
                             <div className="font-medium">{member.expiry_date || 'N/A'}</div>
-                            {isExpired ? (
+                            {isExpiredByDate ? (
                               <Badge variant="destructive" className="text-[10px] py-0 px-1.5 mt-0.5">
                                 Expired {Math.abs(daysLeft!)} days ago
+                              </Badge>
+                            ) : isMembershipExpired ? (
+                              <Badge variant="destructive" className="text-[10px] py-0 px-1.5 mt-0.5">
+                                Expired (Sessions Used)
                               </Badge>
                             ) : isExpiringSoon ? (
                               <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[10px] py-0 px-1.5 mt-0.5">
