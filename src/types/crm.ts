@@ -76,6 +76,8 @@ export interface Lead {
     outcome?: string | null;
     activity_at: string;
   } | null;
+  last_inquiry_at?: string | null;
+  inquiry_count?: number;
   created_at: string;
   updated_at: string;
 }
@@ -343,6 +345,7 @@ export interface CreateLeadPayload {
   pan_number?: string | null;
   trigger_ai_call?: boolean;
   consent_voice?: boolean;
+  update_if_duplicate?: boolean;
   attribution?: {
     lead_source_id?: string | null;
     platform?: string | null;
@@ -468,6 +471,8 @@ export interface SalesFollowupTask {
     outcome?: string | null;
     activity_at: string;
   } | null;
+  last_inquiry_at?: string | null;
+  inquiry_count?: number;
   created_at: string;
   updated_at: string;
 }

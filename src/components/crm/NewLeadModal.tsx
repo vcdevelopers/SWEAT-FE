@@ -500,12 +500,7 @@ export function NewLeadModal({
     return Object.keys(errors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (duplicateMatches.length > 0) {
-      toast.error('This lead is already registered in your system. Click "Open Existing Lead" above to view their profile.');
-      return;
-    }
+  const submitLeadPayload = (updateIfDuplicate = false) => {
     if (!validateForm()) {
       toast.error('Please resolve the errors highlighted below.');
       return;
@@ -553,9 +548,19 @@ export function NewLeadModal({
       pan_number: finalPan || null,
       trigger_ai_call: triggerAiCall,
       consent_voice: triggerAiCall,
+      ...(updateIfDuplicate ? { update_if_duplicate: true } : {}),
     };
 
     createMutation.mutate(payload);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (duplicateMatches.length > 0) {
+      toast.error('This lead already exists. Use "Update & Reactivate Existing Lead" or open the existing profile.');
+      return;
+    }
+    submitLeadPayload(false);
   };
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -1462,6 +1467,24 @@ export function NewLeadModal({
             >
               Cancel
             </Button>
+            {duplicateMatches.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={createMutation.isPending}
+                onClick={() => submitLeadPayload(true)}
+                className="h-9 px-4 text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+              >
+                {createMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    Updating Lead...
+                  </>
+                ) : (
+                  'Update & Reactivate Existing Lead'
+                )}
+              </Button>
+            )}
             <Button
               type="submit"
               size="sm"

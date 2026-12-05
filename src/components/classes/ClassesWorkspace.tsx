@@ -2457,10 +2457,23 @@ export const ClassesWorkspace: React.FC = () => {
       if (!selectedRuleForGen) throw new Error("No rule selected");
       return classesApi.generateOccurrencesFromRule(selectedRuleForGen.id, genFromDate, genToDate);
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ["class-occurrences"] });
       setIsGenerateOccurrencesOpen(false);
       setSelectedRuleForGen(null);
+      const count = Array.isArray(created) ? created.length : 0;
+      if (count > 0) {
+        toast.success(`Generated ${count} class session${count === 1 ? "" : "s"} successfully.`);
+      } else {
+        toast.info("No new sessions generated (slots already exist or no matching days in range).");
+      }
+    },
+    onError: (err: any) => {
+      const apiError =
+        err?.response?.data?.error ||
+        err?.response?.data?.detail ||
+        "Failed to generate class sessions";
+      toast.error(apiError);
     },
   });
 

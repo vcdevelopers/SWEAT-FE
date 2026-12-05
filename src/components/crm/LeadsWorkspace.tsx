@@ -1907,10 +1907,13 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                             />
                           </td>
 
-                          {/* 1. Created Date */}
+                          {/* 1. Created / Last Inquiry Date */}
                           <td className="px-5 py-3.5 min-w-[170px] whitespace-nowrap">
                             {(() => {
-                              const { date, time } = formatLeadDateTime(lead.created_at);
+                              const effectiveAt = lead.last_inquiry_at || lead.created_at;
+                              const isRepeat = (lead.inquiry_count ?? 1) > 1;
+                              const { date, time } = formatLeadDateTime(effectiveAt);
+                              const origDate = isRepeat ? formatLeadDate(lead.created_at) : null;
                               return (
                                 <div className="flex flex-col gap-0.5 font-mono text-xs">
                                   <div className="flex items-center gap-1.5 font-medium text-foreground">
@@ -1919,6 +1922,11 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                                   </div>
                                   {time && (
                                     <span className="text-[11px] text-muted-foreground pl-5">{time}</span>
+                                  )}
+                                  {origDate && (
+                                    <span className="text-[10px] text-amber-600 dark:text-amber-400 pl-5">
+                                      Orig: {origDate}
+                                    </span>
                                   )}
                                 </div>
                               );
@@ -1944,6 +1952,11 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                                   {(lead.first_name === 'Subscriber' || lead.current_status === 'SUBSCRIBED') && (
                                     <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
                                       Member
+                                    </span>
+                                  )}
+                                  {(lead.inquiry_count ?? 1) > 1 && (
+                                    <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300 bg-amber-500/10 px-1.5 py-0.2 rounded border border-amber-500/30">
+                                      Re-enquired #{lead.inquiry_count}
                                     </span>
                                   )}
                                 </div>

@@ -1099,6 +1099,12 @@ export function LeadDetailModal({
                     1st Resp Due ({currentLead.sla_details.response_sla.target_display || '15m'})
                   </Badge>
                 )}
+                {(currentLead.inquiry_count ?? 1) > 1 && (
+                  <Badge variant="outline" className="text-[11px] sm:text-xs bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 gap-1 font-medium">
+                    <RotateCw className="w-3 h-3" />
+                    Re-enquired ({currentLead.inquiry_count}x)
+                  </Badge>
+                )}
               </div>
             </div>
 
