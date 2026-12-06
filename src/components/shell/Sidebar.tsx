@@ -50,6 +50,7 @@ const SECTION_BADGES: Record<string, { label: string; color: string }> = {
   "admin": { label: "ADMIN", color: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20" },
   "ai": { label: "AI", color: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" },
   "crm": { label: "HOT", color: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20" },
+  "pulsecube": { label: "ALERTS", color: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20" },
 };
 
 const DEFAULT_SIDEBAR_WIDTH = 264;

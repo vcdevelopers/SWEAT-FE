@@ -136,6 +136,10 @@ function formatProgramPackage(programName?: string | null, packageName?: string 
 interface Member360WorkspaceProps {
   memberId: string;
   initialTab?: string | undefined;
+  /** When set (e.g. from a PulseCube Fix link), auto-open this action modal on load. */
+  initialAction?: string | undefined;
+  /** The specific membership to target the initialAction at. */
+  initialMembershipId?: string | undefined;
 }
 
 type TabKey = 'overview' | 'timeline' | 'memberships' | 'bookings' | 'finance' | 'health' | 'wellness';
@@ -152,7 +156,7 @@ const resolveInitialTab = (tab?: string): TabKey => {
   return 'overview';
 };
 
-export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId, initialTab }) => {
+export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId, initialTab, initialAction, initialMembershipId }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can, isSuperAdmin, canViewPhoneNumber } = usePermissions();
@@ -208,6 +212,34 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
     queryFn: () => membersApi.getMember360(memberId),
     enabled: Boolean(memberId),
   });
+
+  // PulseCube "Fix" deep-link: auto-open the requested action modal once the dossier loads,
+  // targeting the specific membership passed in the URL.
+  const [appliedInitialAction, setAppliedInitialAction] = useState(false);
+  useEffect(() => {
+    if (appliedInitialAction || !initialAction || !data360) return;
+    const act = initialAction.toUpperCase();
+    if (act === 'PARQ') {
+      setActiveTab('health');
+      setAppliedInitialAction(true);
+      return;
+    }
+    const m: any = (data360 as any).memberships || {};
+    const pools: any[] = [
+      ...(Array.isArray(m.active_list) ? m.active_list : []),
+      ...(m.active ? [m.active] : []),
+      ...(Array.isArray(m.upcoming) ? m.upcoming : []),
+      ...(Array.isArray(m.history) ? m.history : []),
+    ];
+    const target = initialMembershipId
+      ? pools.find((p: any) => String(p.membership_id || p.id) === String(initialMembershipId))
+      : pools[0];
+    if (target) {
+      setTargetContracts([{ ...target, membership_id: target.membership_id || target.id }]);
+    }
+    setActiveModal(act as MembershipLifecycleAction);
+    setAppliedInitialAction(true);
+  }, [initialAction, initialMembershipId, data360, appliedInitialAction]);
 
   // Check-In Mutation
   const checkInMutation = useMutation({

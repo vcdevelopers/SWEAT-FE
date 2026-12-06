@@ -5,6 +5,8 @@ import { Member360Workspace } from "../../components/members/Member360Workspace"
 type Member360Search = {
   memberId?: string | undefined;
   tab?: string | undefined;
+  action?: string | undefined;
+  membership?: string | undefined;
 };
 
 import { ShieldAlert, ArrowLeft, RefreshCw } from "lucide-react";
@@ -16,6 +18,8 @@ export const Route = createFileRoute("/_shell/members/client-360")({
     return {
       memberId: typeof idVal === "string" && idVal.trim() !== "" ? idVal : undefined,
       tab: typeof search["tab"] === "string" ? (search["tab"] as string) : undefined,
+      action: typeof search["action"] === "string" ? (search["action"] as string) : undefined,
+      membership: typeof search["membership"] === "string" ? (search["membership"] as string) : undefined,
     };
   },
   head: () => ({
@@ -96,6 +100,6 @@ function Member360RouteComponent() {
     );
   }
 
-  return <Member360Workspace memberId={search.memberId.trim()} initialTab={search.tab} />;
+  return <Member360Workspace memberId={search.memberId.trim()} initialTab={search.tab} initialAction={search.action} initialMembershipId={search.membership} />;
 }
 

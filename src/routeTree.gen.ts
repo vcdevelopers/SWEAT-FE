@@ -16,6 +16,7 @@ import { Route as ShellIndexRouteImport } from './routes/_shell/index'
 import { Route as ShellCommunityRouteImport } from './routes/_shell/community'
 import { Route as ShellLifecycleRouteImport } from './routes/_shell/lifecycle'
 import { Route as ShellMembersRouteImport } from './routes/_shell/members'
+import { Route as ShellPulsecubeRouteImport } from './routes/_shell/pulsecube'
 import { Route as ShellAdminApiRouteImport } from './routes/_shell/admin.api'
 import { Route as ShellAdminAuditLogsRouteImport } from './routes/_shell/admin.audit-logs'
 import { Route as ShellAdminCmsRouteImport } from './routes/_shell/admin.cms'
@@ -155,6 +156,11 @@ const ShellLifecycleRoute = ShellLifecycleRouteImport.update({
 const ShellMembersRoute = ShellMembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellPulsecubeRoute = ShellPulsecubeRouteImport.update({
+  id: '/pulsecube',
+  path: '/pulsecube',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellAdminApiRoute = ShellAdminApiRouteImport.update({
@@ -713,6 +719,7 @@ export interface FileRoutesByFullPath {
   '/community': typeof ShellCommunityRoute
   '/lifecycle': typeof ShellLifecycleRoute
   '/members': typeof ShellMembersRouteWithChildren
+  '/pulsecube': typeof ShellPulsecubeRoute
   '/admin/api': typeof ShellAdminApiRoute
   '/admin/audit-logs': typeof ShellAdminAuditLogsRoute
   '/admin/cms': typeof ShellAdminCmsRoute
@@ -826,6 +833,7 @@ export interface FileRoutesByTo {
   '/community': typeof ShellCommunityRoute
   '/lifecycle': typeof ShellLifecycleRoute
   '/members': typeof ShellMembersRouteWithChildren
+  '/pulsecube': typeof ShellPulsecubeRoute
   '/': typeof ShellIndexRoute
   '/admin/api': typeof ShellAdminApiRoute
   '/admin/audit-logs': typeof ShellAdminAuditLogsRoute
@@ -942,6 +950,7 @@ export interface FileRoutesById {
   '/_shell/community': typeof ShellCommunityRoute
   '/_shell/lifecycle': typeof ShellLifecycleRoute
   '/_shell/members': typeof ShellMembersRouteWithChildren
+  '/_shell/pulsecube': typeof ShellPulsecubeRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/admin/api': typeof ShellAdminApiRoute
   '/_shell/admin/audit-logs': typeof ShellAdminAuditLogsRoute
@@ -1059,6 +1068,7 @@ export interface FileRouteTypes {
     | '/community'
     | '/lifecycle'
     | '/members'
+    | '/pulsecube'
     | '/admin/api'
     | '/admin/audit-logs'
     | '/admin/cms'
@@ -1172,6 +1182,7 @@ export interface FileRouteTypes {
     | '/community'
     | '/lifecycle'
     | '/members'
+    | '/pulsecube'
     | '/'
     | '/admin/api'
     | '/admin/audit-logs'
@@ -1287,6 +1298,7 @@ export interface FileRouteTypes {
     | '/_shell/community'
     | '/_shell/lifecycle'
     | '/_shell/members'
+    | '/_shell/pulsecube'
     | '/_shell/'
     | '/_shell/admin/api'
     | '/_shell/admin/audit-logs'
@@ -1451,6 +1463,13 @@ declare module '@tanstack/react-router' {
       path: '/members'
       fullPath: '/members'
       preLoaderRoute: typeof ShellMembersRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/pulsecube': {
+      id: '/_shell/pulsecube'
+      path: '/pulsecube'
+      fullPath: '/pulsecube'
+      preLoaderRoute: typeof ShellPulsecubeRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/admin/api': {
@@ -2235,6 +2254,7 @@ interface ShellRouteChildren {
   ShellCommunityRoute: typeof ShellCommunityRoute
   ShellLifecycleRoute: typeof ShellLifecycleRoute
   ShellMembersRoute: typeof ShellMembersRouteWithChildren
+  ShellPulsecubeRoute: typeof ShellPulsecubeRoute
   ShellIndexRoute: typeof ShellIndexRoute
   ShellAdminApiRoute: typeof ShellAdminApiRoute
   ShellAdminAuditLogsRoute: typeof ShellAdminAuditLogsRoute
@@ -2341,6 +2361,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellCommunityRoute: ShellCommunityRoute,
   ShellLifecycleRoute: ShellLifecycleRoute,
   ShellMembersRoute: ShellMembersRouteWithChildren,
+  ShellPulsecubeRoute: ShellPulsecubeRoute,
   ShellIndexRoute: ShellIndexRoute,
   ShellAdminApiRoute: ShellAdminApiRoute,
   ShellAdminAuditLogsRoute: ShellAdminAuditLogsRoute,

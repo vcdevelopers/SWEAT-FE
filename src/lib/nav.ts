@@ -516,6 +516,15 @@ export const NAV: NavSection[] = [
       { label: "White Label", to: "/platform/branding" },
     ],
   },
+  {
+    id: "pulsecube",
+    label: "PulseCube",
+    icon: "Activity",
+    visibility: "admin_only",
+    items: [
+      { label: "PulseCube", to: "/pulsecube", visibility: "admin_only" },
+    ],
+  },
 ];
 
 export const ALL_NAV_ITEMS: {
