@@ -99,6 +99,7 @@ import {
   UpgradeModal,
   ExtendModal,
   ReactivateModal,
+  EditPackageModal,
   ChangeStartDateModal,
   FreezeModal,
   TransferModal,
@@ -180,6 +181,15 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
 
   // Modals state
   const [activeModal, setActiveModal] = useState<MembershipLifecycleAction | null>(null);
+  // When an action is launched for a SPECIFIC plan row (active / upcoming / expired), the chosen
+  // membership is held here and passed to the modal as its single target contract; cleared on close.
+  const [targetContracts, setTargetContracts] = useState<any[] | null>(null);
+  useEffect(() => { if (!activeModal) setTargetContracts(null); }, [activeModal]);
+  const handleManagePlan = (plan: any, action: MembershipLifecycleAction) => {
+    if (!plan) return;
+    setTargetContracts([{ ...plan, membership_id: plan.membership_id || plan.id }]);
+    setActiveModal(action);
+  };
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
   const [selectedTransaction, setSelectedTransaction] = useState<any | null>(null);
   const [selectedAttendance, setSelectedAttendance] = useState<MemberAttendanceItem | null>(null);
@@ -1539,6 +1549,7 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
             onRenew={() => setActiveModal('RENEW')}
             onUpgrade={() => setActiveModal('UPGRADE')}
             onViewTransaction={handleViewTransaction}
+            onManagePlan={handleManagePlan}
           />
         )}
 
@@ -1619,8 +1630,17 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
           isOpen={true}
           onClose={() => setActiveModal(null)}
           member={modalMember}
-          activeContracts={activeContracts}
+          activeContracts={targetContracts ?? activeContracts}
           pricingConfig={(data360 as any)?.config}
+        />
+      )}
+
+      {activeModal === 'EDIT_PACKAGE' && (
+        <EditPackageModal
+          isOpen={true}
+          onClose={() => setActiveModal(null)}
+          member={modalMember}
+          activeContracts={targetContracts ?? activeContracts}
         />
       )}
 
@@ -1629,7 +1649,7 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
           isOpen={true}
           onClose={() => setActiveModal(null)}
           member={modalMember}
-          activeContracts={activeContracts}
+          activeContracts={targetContracts ?? activeContracts}
           historyContracts={Array.isArray((data360 as any)?.memberships?.history) ? (data360 as any).memberships.history : []}
         />
       )}
@@ -1682,7 +1702,7 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
           isOpen={true}
           onClose={() => setActiveModal(null)}
           member={modalMember}
-          activeContracts={activeContracts}
+          activeContracts={targetContracts ?? activeContracts}
         />
       )}
 
@@ -2028,7 +2048,8 @@ const MemberMembershipsSection: React.FC<{
   onRenew: () => void;
   onUpgrade: () => void;
   onViewTransaction: (txn: any) => void;
-}> = ({ memberships, passbook, finance, rewards, passport, isTrialMember, onAdjustSessions, onBuyPassport, onPurchasePackage, onRenew, onUpgrade, onViewTransaction }) => {
+  onManagePlan?: (plan: any, action: MembershipLifecycleAction) => void;
+}> = ({ memberships, passbook, finance, rewards, passport, isTrialMember, onAdjustSessions, onBuyPassport, onPurchasePackage, onRenew, onUpgrade, onViewTransaction, onManagePlan }) => {
   const [ledgerFilter, setLedgerFilter] = useState<'ALL' | 'PURCHASES' | 'EXTENSIONS' | 'COUPONS' | 'CANCELLATIONS'>('ALL');
   const [planSubTab, setPlanSubTab] = useState<'active' | 'upcoming' | 'expired'>('active');
 
@@ -2543,16 +2564,8 @@ const MemberMembershipsSection: React.FC<{
                       </div>
                     </div>
 
-                    {/* Action Buttons Column */}
+                    {/* Action Buttons Column — each targets THIS plan (works on active, upcoming & expired) */}
                     <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs gap-1 border-border"
-                        onClick={() => toast.info(`WhatsApp template triggered for ${plan.package_name || 'plan'}`)}
-                      >
-                        <Send className="w-3 h-3" /> Send WhatsApp Template
-                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -2561,24 +2574,51 @@ const MemberMembershipsSection: React.FC<{
                       >
                         <Receipt className="w-3 h-3" /> Transaction Details
                       </Button>
-                      <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={onUpgrade}>
-                        <ArrowUpRight className="w-3 h-3" /> Upgrade
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs gap-1 border-cyan-500/30 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-500/10"
-                        onClick={onRenew}
-                      >
-                        <RefreshCw className="w-3 h-3" /> Extend
-                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
                         className="h-7 text-xs gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-                        onClick={onRenew}
+                        onClick={() => (onManagePlan ? onManagePlan(plan, 'EDIT_PACKAGE') : undefined)}
                       >
-                        <Edit2 className="w-3 h-3" /> Edit Plan
+                        <Edit2 className="w-3 h-3" /> Edit Dates
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => (onManagePlan ? onManagePlan(plan, 'ADJUST_ENTITLEMENT') : onAdjustSessions())}
+                      >
+                        <Sliders className="w-3 h-3" /> Adjust Sessions
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1 border-indigo-500/30 text-indigo-500 hover:bg-indigo-500/10"
+                        onClick={() => (onManagePlan ? onManagePlan(plan, 'BUY_PASSPORT') : (onBuyPassport ? onBuyPassport() : undefined))}
+                      >
+                        <Globe className="w-3 h-3" /> Grant Passport
+                      </Button>
+                      {isExpired ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                          onClick={() => (onManagePlan ? onManagePlan(plan, 'REACTIVATE') : undefined)}
+                        >
+                          <RotateCcw className="w-3 h-3" /> Reactivate
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1 border-cyan-500/30 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-500/10"
+                          onClick={() => (onManagePlan ? onManagePlan(plan, 'EXTEND') : onRenew())}
+                        >
+                          <RefreshCw className="w-3 h-3" /> Extend
+                        </Button>
+                      )}
+                      <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => (onManagePlan ? onManagePlan(plan, 'UPGRADE') : onUpgrade())}>
+                        <ArrowUpRight className="w-3 h-3" /> Upgrade
                       </Button>
                     </div>
                   </div>

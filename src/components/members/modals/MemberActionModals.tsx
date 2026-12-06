@@ -1611,6 +1611,90 @@ export const ReactivateModal: React.FC<{
 };
 
 // ----------------------------------------------------------------------------
+// EDIT PACKAGE DATES MODAL (direct staff override — current OR upcoming package)
+// ----------------------------------------------------------------------------
+export const EditPackageModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  member: Member;
+  activeContracts?: any[];
+}> = ({ isOpen, onClose, member, activeContracts = [] }) => {
+  const queryClient = useQueryClient();
+  const contract = useMemo(() => {
+    const c = (activeContracts && activeContracts[0]) || {};
+    return { ...c, membership_id: c.membership_id || c.id || (member as any)?.id };
+  }, [activeContracts, member]);
+
+  const toISO = (d?: string) => (d ? String(d).slice(0, 10) : '');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  useEffect(() => {
+    if (isOpen) {
+      setStartDate(toISO(contract.start_date));
+      setEndDate(toISO(contract.end_date || contract.expiry_date));
+    }
+  }, [isOpen, contract]);
+
+  const mutation = useMutation({
+    mutationFn: () => membershipsApi.updateMembership(contract.membership_id, {
+      ...(startDate ? { start_date: startDate } : {}),
+      ...(endDate ? { end_date: endDate } : {}),
+    }),
+    onSuccess: () => {
+      toast.success('Package dates updated.');
+      queryClient.invalidateQueries({ queryKey: ['member360'] });
+      queryClient.invalidateQueries({ queryKey: ['members'] });
+      onClose();
+    },
+    onError: (err: any) => toast.error(
+      err?.response?.data?.detail || err?.response?.data?.error || err?.message || 'Failed to update package dates.'
+    ),
+  });
+
+  const invalidRange = Boolean(startDate && endDate && endDate < startDate);
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-primary" /> Edit Package Dates
+          </DialogTitle>
+          <DialogDescription>
+            Directly set the validity window for {contract.package_name || contract.membership_number || 'this package'} (staff override, no fee). Works for current and upcoming packages.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-1">
+          <div>
+            <Label className="text-xs font-semibold">Start Date</Label>
+            <Input type="date" className="mt-1" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold">End Date</Label>
+            <Input type="date" className="mt-1" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </div>
+          {invalidRange && (
+            <div className="text-xs text-red-600 dark:text-red-400">End date must be on or after start date.</div>
+          )}
+          <div className="text-[11px] text-muted-foreground">
+            To change sessions, use "Adjust Sessions" on the package row. Date changes apply immediately on save.
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            disabled={mutation.isPending || !contract.membership_id || invalidRange || (!startDate && !endDate)}
+          >
+            {mutation.isPending ? (<><Loader2 className="w-4 h-4 mr-1.5 animate-spin" />Saving…</>) : 'Save Dates'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ----------------------------------------------------------------------------
 // CHANGE START DATE MODAL
 // ----------------------------------------------------------------------------
 export const ChangeStartDateModal: React.FC<{

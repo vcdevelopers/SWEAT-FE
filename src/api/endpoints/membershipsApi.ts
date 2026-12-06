@@ -121,6 +121,14 @@ export const membershipsApi = {
     return res.data;
   },
 
+  updateMembership: async (
+    membershipId: string,
+    data: { start_date?: string; end_date?: string },
+  ): Promise<Membership> => {
+    const res = await api.patch(`/tenant/memberships/${membershipId}/`, data);
+    return res.data;
+  },
+
   reactivationQuote: async (membershipId: string): Promise<ReactivationQuote> => {
     const res = await api.get(`/tenant/memberships/${membershipId}/reactivation-quote/`);
     return res.data;
