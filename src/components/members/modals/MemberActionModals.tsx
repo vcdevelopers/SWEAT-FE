@@ -24,9 +24,12 @@ import {
   Printer,
   Globe,
   Plus,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { membersApi } from '@/api/endpoints/membersApi';
+import { membershipsApi } from '@/api/endpoints/membershipsApi';
+import type { ReactivationQuote } from '@/types/memberships';
 import { type ApplicableCoupon } from '@/api/endpoints/discountsApi';
 import { getAccessToken } from '@/api/auth/tokenManager';
 import { cmsApi } from '@/api/endpoints/cmsApi';
@@ -1460,6 +1463,146 @@ export const ExtendModal: React.FC<{
               : paymentMode === 'PAY_AT_FACILITY'
               ? `Collect ₹${Number(facilityAmount || effectiveFee).toLocaleString()} & Extend`
               : `Pay ₹${effectiveFee.toLocaleString()} & Extend`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ----------------------------------------------------------------------------
+// REACTIVATE MODAL (post-expiry reactivation — Universal Package Expiry policy)
+// ----------------------------------------------------------------------------
+export const ReactivateModal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  member: Member;
+  activeContracts?: any[];
+  historyContracts?: any[];
+}> = ({ isOpen, onClose, member, activeContracts = [], historyContracts = [] }) => {
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('Admin post-expiry reactivation');
+
+  const candidates = useMemo(() => {
+    const all = [...(historyContracts || []), ...(activeContracts || [])];
+    const seen = new Set<string>();
+    const out: any[] = [];
+    for (const c of all) {
+      const id = c.membership_id || c.id;
+      if (!id || seen.has(String(id))) continue;
+      seen.add(String(id));
+      out.push({ ...c, membership_id: id });
+    }
+    if (out.length === 0 && member?.id) {
+      out.push({ membership_id: (member as any).id, package_name: member.package_name, status: member.status });
+    }
+    return out;
+  }, [activeContracts, historyContracts, member]);
+
+  const [selectedId, setSelectedId] = useState<string>('');
+  useEffect(() => {
+    if (!isOpen) return;
+    const expired = candidates.find((c) => String(c.status || c.lifecycle_status || '').toUpperCase() === 'EXPIRED');
+    setSelectedId((expired || candidates[0])?.membership_id || '');
+  }, [isOpen, candidates]);
+
+  const { data: quote, isLoading: loadingQuote, error: quoteError } = useQuery<ReactivationQuote>({
+    queryKey: ['reactivation-quote', selectedId],
+    queryFn: () => membershipsApi.reactivationQuote(selectedId),
+    enabled: isOpen && !!selectedId,
+  });
+
+  const mutation = useMutation({
+    mutationFn: () => membershipsApi.reactivateMembership(selectedId, { reason_text: reason }),
+    onSuccess: (res) => {
+      toast.success(res.message || 'Package reactivated.');
+      queryClient.invalidateQueries({ queryKey: ['member360'] });
+      queryClient.invalidateQueries({ queryKey: ['members'] });
+      onClose();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.error || err?.message || 'Failed to reactivate package.');
+    },
+  });
+
+  const canReactivate = !!quote?.can_reactivate;
+  const fmtDate = (d?: string | null) =>
+    d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <RotateCcw className="w-4 h-4 text-amber-500" /> Reactivate Package
+          </DialogTitle>
+          <DialogDescription>
+            Reactivate an expired package so {member?.name || 'the member'} can use their remaining sessions.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-1">
+          {candidates.length > 1 && (
+            <div>
+              <Label className="text-xs font-semibold">Select Package</Label>
+              <select
+                className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                value={selectedId}
+                onChange={(e) => setSelectedId(e.target.value)}
+              >
+                {candidates.map((c) => (
+                  <option key={c.membership_id} value={c.membership_id}>
+                    {(c.package_name || c.membership_number || 'Package')} — {String(c.status || '').toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {loadingQuote ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
+              <Loader2 className="w-4 h-4 animate-spin" /> Checking reactivation eligibility…
+            </div>
+          ) : quote ? (
+            canReactivate ? (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm space-y-1.5">
+                <div className="flex justify-between"><span className="text-muted-foreground">Fee (incl. taxes)</span><span className="font-semibold">₹{Number(quote.fee).toLocaleString()}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">New validity</span><span className="font-medium">{quote.period_days} days → {fmtDate(quote.new_end_date)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Remaining sessions</span><span className="font-medium">{quote.remaining_sessions ?? '—'}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Reactivations so far</span><span className="font-medium">{quote.reactivation_count}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Window ends</span><span className="font-medium">{fmtDate(quote.window_end_date)}</span></div>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-600 dark:text-red-400">
+                {quote.error || 'This package cannot be reactivated.'}
+              </div>
+            )
+          ) : quoteError ? (
+            <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-600 dark:text-red-400">
+              Could not load the reactivation quote.
+            </div>
+          ) : null}
+
+          {canReactivate && (
+            <div>
+              <Label className="text-xs font-semibold">Reason / Note</Label>
+              <Input className="mt-1" value={reason} onChange={(e) => setReason(e.target.value)} />
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            disabled={!canReactivate || mutation.isPending || loadingQuote}
+            className="bg-amber-600 hover:bg-amber-700 text-white"
+          >
+            {mutation.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-1.5 animate-spin" />Reactivating…</>
+            ) : (
+              `Reactivate${quote?.fee ? ` (₹${Number(quote.fee).toLocaleString()})` : ''}`
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -11,6 +11,7 @@ import {
   MembershipBranchHistory,
   MembershipExtension,
   MembershipPolicyConfig,
+  ReactivationQuote,
   ExtensionCalculationResult,
   FreezeCalculationResult,
   ParqRequirementResponse,
@@ -117,6 +118,21 @@ export const membershipsApi = {
     }
   ): Promise<{ membership: Membership; extension: MembershipExtension; message: string }> => {
     const res = await api.post(`/tenant/memberships/${membershipId}/extend/`, data);
+    return res.data;
+  },
+
+  reactivationQuote: async (membershipId: string): Promise<ReactivationQuote> => {
+    const res = await api.get(`/tenant/memberships/${membershipId}/reactivation-quote/`);
+    return res.data;
+  },
+
+  reactivateMembership: async (
+    membershipId: string,
+    data?: {
+      reason_text?: string;
+    }
+  ): Promise<{ membership: Membership; extension: MembershipExtension; message: string }> => {
+    const res = await api.post(`/tenant/memberships/${membershipId}/reactivate/`, data || {});
     return res.data;
   },
 

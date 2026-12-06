@@ -6,6 +6,7 @@ export type MembershipLifecycleAction =
   | 'RENEW'
   | 'UPGRADE'
   | 'EXTEND'
+  | 'REACTIVATE'
   | 'FREEZE'
   | 'UNFREEZE'
   | 'TRANSFER'

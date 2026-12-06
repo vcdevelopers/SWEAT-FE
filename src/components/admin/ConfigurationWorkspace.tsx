@@ -163,6 +163,10 @@ export function ConfigurationWorkspace() {
         extension_min_days: policyConfig.extension_min_days,
         extension_max_days: policyConfig.extension_max_days,
         extension_requires_remaining_sessions: policyConfig.extension_requires_remaining_sessions,
+        charges_tax_inclusive: policyConfig.charges_tax_inclusive,
+        reactivation_fee: policyConfig.reactivation_fee,
+        reactivation_period_days: policyConfig.reactivation_period_days,
+        reactivation_window_days: policyConfig.reactivation_window_days,
         freeze_per_day_fee: policyConfig.freeze_per_day_fee,
         freeze_min_days: policyConfig.freeze_min_days,
         freeze_max_days: policyConfig.freeze_max_days,
@@ -1306,6 +1310,10 @@ export function ConfigurationWorkspace() {
                                   extension_min_days: policyConfig.extension_min_days,
                                   extension_max_days: policyConfig.extension_max_days,
                                   extension_requires_remaining_sessions: policyConfig.extension_requires_remaining_sessions,
+                                  charges_tax_inclusive: policyConfig.charges_tax_inclusive,
+                                  reactivation_fee: policyConfig.reactivation_fee,
+                                  reactivation_period_days: policyConfig.reactivation_period_days,
+                                  reactivation_window_days: policyConfig.reactivation_window_days,
                                   freeze_per_day_fee: policyConfig.freeze_per_day_fee,
                                   freeze_min_days: policyConfig.freeze_min_days,
                                   freeze_max_days: policyConfig.freeze_max_days,
@@ -1346,6 +1354,10 @@ export function ConfigurationWorkspace() {
                                 extension_min_days: policyConfig.extension_min_days,
                                 extension_max_days: policyConfig.extension_max_days,
                                 extension_requires_remaining_sessions: policyConfig.extension_requires_remaining_sessions,
+                                charges_tax_inclusive: policyConfig.charges_tax_inclusive,
+                                reactivation_fee: policyConfig.reactivation_fee,
+                                reactivation_period_days: policyConfig.reactivation_period_days,
+                                reactivation_window_days: policyConfig.reactivation_window_days,
                                 freeze_per_day_fee: policyConfig.freeze_per_day_fee,
                                 freeze_min_days: policyConfig.freeze_min_days,
                                 freeze_max_days: policyConfig.freeze_max_days,
@@ -1464,6 +1476,82 @@ export function ConfigurationWorkspace() {
                             <div className="flex items-center gap-1.5">
                               <CheckCircle2 className={`size-3.5 ${policyConfig?.extension_requires_remaining_sessions ? 'text-emerald-500' : 'text-muted-foreground'}`} />
                               <span>{policyConfig?.extension_requires_remaining_sessions ? 'Requires unconsumed sessions remaining to extend' : 'Allows extension even without remaining sessions'}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Reactivation Rules Card */}
+                    <div className="p-4 rounded-xl border border-border/70 bg-muted/20 space-y-3">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                        <RotateCcw className="size-4 text-amber-500" />
+                        <span>Post-Expiry Reactivation Rules</span>
+                      </div>
+
+                      <div className="space-y-3 text-xs">
+                        <div>
+                          <Label className="text-[11px] text-muted-foreground">Reactivation Fee (₹, inclusive of taxes)</Label>
+                          {isEditingPolicy ? (
+                            <Input
+                              type="number"
+                              step="1"
+                              value={policyForm.reactivation_fee ?? policyConfig?.reactivation_fee ?? ''}
+                              onChange={(e) => setPolicyForm({ ...policyForm, reactivation_fee: e.target.value })}
+                              className="mt-1"
+                            />
+                          ) : (
+                            <div className="font-medium text-foreground mt-0.5">₹{policyConfig?.reactivation_fee || '999.00'} per period</div>
+                          )}
+                          <span className="text-[10px] text-muted-foreground block mt-0.5">
+                            Flat fee to reactivate an expired package for one more period so remaining sessions can be used.
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label className="text-[11px] text-muted-foreground">Period (days)</Label>
+                            {isEditingPolicy ? (
+                              <Input
+                                type="number"
+                                value={policyForm.reactivation_period_days ?? policyConfig?.reactivation_period_days ?? ''}
+                                onChange={(e) => setPolicyForm({ ...policyForm, reactivation_period_days: parseInt(e.target.value) || 90 })}
+                                className="mt-1"
+                              />
+                            ) : (
+                              <div className="font-medium text-foreground mt-0.5">{policyConfig?.reactivation_period_days || 90} days</div>
+                            )}
+                          </div>
+                          <div>
+                            <Label className="text-[11px] text-muted-foreground">Window (days from original expiry)</Label>
+                            {isEditingPolicy ? (
+                              <Input
+                                type="number"
+                                value={policyForm.reactivation_window_days ?? policyConfig?.reactivation_window_days ?? ''}
+                                onChange={(e) => setPolicyForm({ ...policyForm, reactivation_window_days: parseInt(e.target.value) || 365 })}
+                                className="mt-1"
+                              />
+                            ) : (
+                              <div className="font-medium text-foreground mt-0.5">{policyConfig?.reactivation_window_days || 365} days</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-border/40 text-[11px] text-muted-foreground">
+                          {isEditingPolicy ? (
+                            <label className="flex items-center gap-2 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={policyForm.charges_tax_inclusive !== undefined ? Boolean(policyForm.charges_tax_inclusive) : Boolean(policyConfig?.charges_tax_inclusive ?? true)}
+                                onChange={(e) => setPolicyForm({ ...policyForm, charges_tax_inclusive: e.target.checked })}
+                                className="rounded border-border text-primary focus:ring-primary h-4 w-4"
+                              />
+                              <span className="text-foreground font-medium">Extension & reactivation fees are tax-inclusive</span>
+                            </label>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <CheckCircle2 className={`size-3.5 ${policyConfig?.charges_tax_inclusive ? 'text-emerald-500' : 'text-muted-foreground'}`} />
+                              <span>{policyConfig?.charges_tax_inclusive ? 'Fees are tax-inclusive (GST is a component inside the amount)' : 'GST is added on top of the fee'}</span>
                             </div>
                           )}
                         </div>

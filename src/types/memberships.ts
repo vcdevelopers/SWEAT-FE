@@ -134,6 +134,7 @@ export interface MembershipFreeze {
 export interface MembershipExtension {
   id: string;
   membership: string;
+  kind?: 'EXTENSION' | 'REACTIVATION';
   days: number;
   fee_per_day: string;
   activation_fee: string;
@@ -156,6 +157,10 @@ export interface MembershipPolicyConfig {
   extension_min_days: number;
   extension_max_days: number;
   extension_requires_remaining_sessions: boolean;
+  charges_tax_inclusive: boolean;
+  reactivation_fee: string | number;
+  reactivation_period_days: number;
+  reactivation_window_days: number;
   freeze_per_day_fee: string | number;
   freeze_min_days: number;
   freeze_max_days: number;
@@ -165,6 +170,24 @@ export interface MembershipPolicyConfig {
   updated_by_name?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface ReactivationQuote {
+  membership_id: string;
+  membership_number: string;
+  status: string;
+  is_expired: boolean;
+  can_reactivate: boolean;
+  current_end_date: string | null;
+  original_end_date: string | null;
+  window_end_date: string | null;
+  new_end_date: string | null;
+  fee: string;
+  period_days: number;
+  window_days: number;
+  reactivation_count: number;
+  remaining_sessions?: string;
+  error?: string | null;
 }
 
 export interface ExtensionCalculationResult {
@@ -339,7 +362,10 @@ export interface Membership {
   membership_number: string;
   start_date: string;
   end_date: string;
+  original_end_date?: string | null;
+  reactivation_count?: number;
   status: MembershipStatus;
+  lifecycle_status?: 'ACTIVE' | 'EXTENDED' | 'REACTIVATED' | 'EXPIRED' | 'FROZEN' | 'PENDING' | 'CANCELLED';
   activated_at?: string | null;
   cancelled_at?: string | null;
   legacy_reference?: string | null;

@@ -68,6 +68,7 @@ import {
   Moon,
   Flame,
   Coffee,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useWebRTCPhone } from '@/components/crm/telephony';
@@ -97,6 +98,7 @@ import {
   RenewModal,
   UpgradeModal,
   ExtendModal,
+  ReactivateModal,
   ChangeStartDateModal,
   FreezeModal,
   TransferModal,
@@ -1013,6 +1015,18 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
                   </Button>
                 );
               })}
+              {String(header?.status || '').toUpperCase() === 'EXPIRED' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setActiveModal('REACTIVATE')}
+                  className="h-8 text-xs font-medium text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
+                  title="Reactivate expired package to use remaining sessions"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+                  Reactivate
+                </Button>
+              )}
               {canAdjustEntitlements && (
                 <Button
                   size="sm"
@@ -1607,6 +1621,16 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
           member={modalMember}
           activeContracts={activeContracts}
           pricingConfig={(data360 as any)?.config}
+        />
+      )}
+
+      {activeModal === 'REACTIVATE' && (
+        <ReactivateModal
+          isOpen={true}
+          onClose={() => setActiveModal(null)}
+          member={modalMember}
+          activeContracts={activeContracts}
+          historyContracts={Array.isArray((data360 as any)?.memberships?.history) ? (data360 as any).memberships.history : []}
         />
       )}
 
