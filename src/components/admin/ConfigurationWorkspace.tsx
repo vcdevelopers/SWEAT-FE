@@ -1748,7 +1748,7 @@ export function ConfigurationWorkspace() {
                               passport_config: {
                                 ...(prev.membership_config?.passport_config || {
                                   is_enabled: true,
-                                  cost_per_session: 500,
+                                  cost_per_session: 99,
                                   default_sessions: 0,
                                   allow_cross_branch_booking: true,
                                   is_unlimited_cross: false,
@@ -1773,7 +1773,7 @@ export function ConfigurationWorkspace() {
                       step="1"
                       min="0"
                       disabled={!isOrgAdmin}
-                      value={settings.membership_config?.passport_config?.cost_per_session ?? 500}
+                      value={settings.membership_config?.passport_config?.cost_per_session ?? 99}
                       onChange={(e) => {
                         const val = Math.max(0, Number(e.target.value) || 0);
                         setSettings((prev) => ({
@@ -1783,7 +1783,7 @@ export function ConfigurationWorkspace() {
                             passport_config: {
                               ...(prev.membership_config?.passport_config || {
                                 is_enabled: true,
-                                cost_per_session: 500,
+                                cost_per_session: 99,
                                 default_sessions: 0,
                                 allow_cross_branch_booking: true,
                                 is_unlimited_cross: false,
@@ -1815,7 +1815,7 @@ export function ConfigurationWorkspace() {
                               passport_config: {
                                 ...(prev.membership_config?.passport_config || {
                                   is_enabled: true,
-                                  cost_per_session: 500,
+                                  cost_per_session: 99,
                                   default_sessions: 0,
                                   allow_cross_branch_booking: true,
                                   is_unlimited_cross: false,
@@ -1850,7 +1850,7 @@ export function ConfigurationWorkspace() {
                             passport_config: {
                               ...(prev.membership_config?.passport_config || {
                                 is_enabled: true,
-                                cost_per_session: 500,
+                                cost_per_session: 99,
                                 default_sessions: 0,
                                 allow_cross_branch_booking: true,
                                 is_unlimited_cross: false,
@@ -1887,7 +1887,7 @@ export function ConfigurationWorkspace() {
                           passport_config: {
                             ...(prev.membership_config?.passport_config || {
                               is_enabled: true,
-                              cost_per_session: 500,
+                              cost_per_session: 99,
                               default_sessions: 0,
                               allow_cross_branch_booking: true,
                               is_unlimited_cross: false,

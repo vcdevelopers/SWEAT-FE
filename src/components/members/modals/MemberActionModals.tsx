@@ -2670,7 +2670,7 @@ export const BuyPassportModal: React.FC<{
   });
 
   const passportConfig = (adminSettings?.membership_config as any)?.passport_config;
-  const costPerSession = Number(passportConfig?.cost_per_session) || 500;
+  const costPerSession = Number(passportConfig?.cost_per_session) || 99;
 
   const packs = useMemo(() => [
     { id: 'PACK_5', name: '5 Sessions Pack', sessions: 5, price: 5 * costPerSession, perSession: costPerSession, badge: 'Standard' },
