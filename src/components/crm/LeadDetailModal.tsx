@@ -3653,7 +3653,7 @@ export function LeadDetailModal({
                           Reschedules: {latestTrial.reschedules_used ?? 0} used
                         </span>
                         <span className="text-[11px] font-medium text-muted-foreground">
-                          {latestTrial.reschedules_remaining ?? 0} free reschedules remaining (max {latestTrial.max_reschedules ?? 3})
+                          {latestTrial.reschedules_remaining ?? 0} free reschedules remaining (max {latestTrial.max_reschedules ?? 1})
                         </span>
                       </div>
 
