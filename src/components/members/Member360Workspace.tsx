@@ -2388,10 +2388,12 @@ const MemberMembershipsSection: React.FC<{
               <Globe className="w-3 h-3 text-primary" />
             </div>
             <div className="text-lg font-bold text-foreground mt-1">
-              {totalSessionsRemaining > 0 ? `${totalSessionsRemaining} Base` : 'Unlimited'}
+              {totalSessionsRemaining > 0 ? `${totalSessionsRemaining} Sessions` : 'Unlimited'}
             </div>
             <span className="text-[10px] text-primary font-medium">
-              +{passport?.passport_remaining ?? 0} Passport
+              {(passport?.passport_remaining ?? 0) > 0
+                ? `of which ${passport?.passport_remaining ?? 0} usable cross-branch`
+                : 'home branch only'}
             </span>
           </div>
           {onBuyPassport && (
