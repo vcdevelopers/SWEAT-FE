@@ -251,12 +251,13 @@ export function getFilteredNav(
         if (itemVis === "tenant_only" && isSuperAdmin) return false;
         if (itemVis === "admin_only" && !hasAdminAccess) return false;
 
-        // 2. Check tenant provisioned module restriction (skip for system sections)
+        // 2. Check tenant provisioned module restriction (skip for system/internal-admin sections)
         if (
           !isSuperAdmin &&
           section.id !== "dashboard" &&
           section.id !== "admin" &&
-          section.id !== "platform"
+          section.id !== "platform" &&
+          section.id !== "pulsecube"
         ) {
           if (!isSubmoduleAllowed(enabledModules, item.to, section.id)) {
             return false;
