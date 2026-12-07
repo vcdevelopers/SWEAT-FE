@@ -168,7 +168,7 @@ function ShellLayout() {
     }
 
     // Check tenant provisioned module restriction (skip dashboard and admin)
-    if (section.id !== "dashboard" && section.id !== "admin") {
+    if (section.id !== "dashboard" && section.id !== "admin" && section.id !== "pulsecube") {
       const isProvisioned = isSubmoduleAllowed(user.enabledModules, navItem.to, section.id);
       if (!isProvisioned) {
         toast.error(`Access denied: Module '${section.label}' is not provisioned for this tenant.`);
