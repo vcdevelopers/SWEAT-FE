@@ -2407,16 +2407,23 @@ export const AdjustEntitlementModal: React.FC<{
   // - If adjusting allowance: + means grant more sessions, - means deduct allowance
   // - If adjusting consumption: - means reverse consumption (adds back remaining), + means record consumption (reduces remaining)
   const effectiveDelta = useMemo(() => {
+    // Delta is the change in the member's REMAINING sessions: green (+) gives, red (-) takes.
+    // Package Total mode changes the total; Used Sessions mode changes only the used count.
     const rawQty = Math.max(1, Number(quantity) || 1);
-    if (adjustTarget === 'ALLOWANCE') {
-      return direction === 'ADD' ? rawQty : -rawQty;
-    } else {
-      // Reversing consumption adds to balance (+), recording consumption reduces balance (-)
-      return direction === 'ADD' ? -rawQty : rawQty;
-    }
-  }, [adjustTarget, direction, quantity]);
+    return direction === 'ADD' ? rawQty : -rawQty;
+  }, [direction, quantity]);
 
   const projectedBalance = Math.max(0, currentBase + effectiveDelta);
+
+  // Total / Used figures for the preview (when the contract provides them)
+  const isPassportPool = entitlementType === 'CROSS_BRANCH_SESSION';
+  const rawTotal = isPassportPool ? selectedContract?.passport_sessions_total : selectedContract?.sessions_total;
+  const rawUsed = isPassportPool ? selectedContract?.passport_sessions_used : selectedContract?.sessions_used;
+  const hasTotals = rawTotal != null && rawUsed != null && !isNaN(Number(rawTotal)) && !isNaN(Number(rawUsed));
+  const curTotal = Number(rawTotal || 0);
+  const curUsed = Number(rawUsed || 0);
+  const newTotal = adjustTarget === 'ALLOWANCE' ? curTotal + effectiveDelta : curTotal;
+  const newUsed = adjustTarget === 'CONSUMPTION' ? curUsed - effectiveDelta : curUsed;
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -2427,8 +2434,9 @@ export const AdjustEntitlementModal: React.FC<{
         membership_id: selectedContract?.membership_id || selectedContract?.id || undefined,
         entitlement_type: entitlementType,
         units_delta: effectiveDelta,
+        adjust_target: adjustTarget,
         reason_code: reasonCode,
-        reason_text: `[${adjustTarget === 'ALLOWANCE' ? 'Quota Allowance' : 'Consumption Correction'}] ${reasonText.trim()}`,
+        reason_text: `[${adjustTarget === 'ALLOWANCE' ? 'Package Total' : 'Used Sessions'}] ${reasonText.trim()}`,
         idempotency_key: idempotencyKey,
       });
     },
@@ -2553,7 +2561,7 @@ export const AdjustEntitlementModal: React.FC<{
                     : 'border-border hover:bg-muted/40 text-muted-foreground'
                 }`}
               >
-                Change Total Allowance
+                Change Package Total
               </button>
 
               <button
@@ -2568,16 +2576,21 @@ export const AdjustEntitlementModal: React.FC<{
                     : 'border-border hover:bg-muted/40 text-muted-foreground'
                 }`}
               >
-                Correct Consumption
+                Fix Used Sessions
               </button>
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              {adjustTarget === 'ALLOWANCE'
+                ? 'Give extra sessions or take back sessions given by mistake. Changes the package total.'
+                : 'Give back a session that was wrongly used (e.g. missed refund), or mark a session as used. Package total stays the same.'}
+            </p>
           </div>
 
           {/* 3. Direction and Quantity */}
           <div className="p-3 bg-muted/40 rounded-xl border border-border/70 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold">
-                {adjustTarget === 'ALLOWANCE' ? 'Allowance Action' : 'Consumption Action'}
+                {adjustTarget === 'ALLOWANCE' ? 'Package Total' : 'Used Sessions'}
               </span>
               <div className="flex items-center gap-1 bg-background p-0.5 rounded-lg border border-border text-xs">
                 <button
@@ -2589,7 +2602,7 @@ export const AdjustEntitlementModal: React.FC<{
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  {adjustTarget === 'ALLOWANCE' ? '+ Add Quota' : '+ Deduct Used'}
+                  {adjustTarget === 'ALLOWANCE' ? '+ Add Sessions' : '+ Give Back'}
                 </button>
                 <button
                   type="button"
@@ -2600,7 +2613,7 @@ export const AdjustEntitlementModal: React.FC<{
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  {adjustTarget === 'ALLOWANCE' ? '- Deduct Quota' : '↺ Reverse Used'}
+                  {adjustTarget === 'ALLOWANCE' ? '− Remove Sessions' : '− Mark as Used'}
                 </button>
               </div>
             </div>
@@ -2632,7 +2645,7 @@ export const AdjustEntitlementModal: React.FC<{
 
             {/* Balance Preview */}
             <div className="border-t border-border/60 pt-2 flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Projected Available Balance:</span>
+              <span className="text-muted-foreground">Sessions left after this:</span>
               <div className="flex items-center gap-1.5">
                 <span className="text-muted-foreground line-through">{currentBase}</span>
                 <span className="font-bold text-foreground text-sm">➔ {projectedBalance} Sessions</span>
@@ -2641,6 +2654,22 @@ export const AdjustEntitlementModal: React.FC<{
                 </Badge>
               </div>
             </div>
+            {hasTotals && (
+              <div className="grid grid-cols-3 gap-2 text-[11px] text-center">
+                <div className="rounded-md bg-background border border-border py-1">
+                  <div className="text-muted-foreground">Total</div>
+                  <div className="font-semibold">{curTotal}{newTotal !== curTotal ? ` → ${newTotal}` : ''}</div>
+                </div>
+                <div className="rounded-md bg-background border border-border py-1">
+                  <div className="text-muted-foreground">Used</div>
+                  <div className="font-semibold">{curUsed}{newUsed !== curUsed ? ` → ${newUsed}` : ''}</div>
+                </div>
+                <div className="rounded-md bg-background border border-border py-1">
+                  <div className="text-muted-foreground">Left</div>
+                  <div className="font-semibold">{currentBase} → {projectedBalance}</div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

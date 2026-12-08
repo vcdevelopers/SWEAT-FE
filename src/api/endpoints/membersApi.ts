@@ -239,6 +239,7 @@ export const membersApi = {
     membership_id?: string;
     entitlement_type: string;
     units_delta: number;
+    adjust_target?: 'ALLOWANCE' | 'CONSUMPTION';
     reason_code?: string;
     reason_text?: string;
     idempotency_key?: string;
