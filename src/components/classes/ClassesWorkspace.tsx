@@ -333,6 +333,7 @@ export const ClassesWorkspace: React.FC = () => {
   const [editStartTime, setEditStartTime] = useState("");
   const [editEndTime, setEditEndTime] = useState("");
   const [editCapacity, setEditCapacity] = useState("20");
+  const [editTrialCapacity, setEditTrialCapacity] = useState("0");
   const [editStatus, setEditStatus] = useState("SCHEDULED");
   const [editTrainerId, setEditTrainerId] = useState("");
   const [initialTrainerId, setInitialTrainerId] = useState("");
@@ -364,6 +365,7 @@ export const ClassesWorkspace: React.FC = () => {
     setEditEndTime(eTime);
 
     setEditCapacity(String(occ.capacity || 20));
+    setEditTrialCapacity(String((occ as any).trial_capacity ?? 0));
     setEditStatus(occ.status || "SCHEDULED");
     setEditVideoUrl(occ.online_join_url || "");
     const curVideoUrl = occ.online_join_url || "";
@@ -453,6 +455,7 @@ export const ClassesWorkspace: React.FC = () => {
         start_time: editStartTime.length === 5 ? `${editStartTime}:00` : editStartTime,
         end_time: editEndTime.length === 5 ? `${editEndTime}:00` : editEndTime,
         capacity: Number(editCapacity) || 20,
+        trial_capacity: Math.max(0, Number(editTrialCapacity) || 0),
         status: editStatus as any,
         online_join_url: editVideoUrl.trim(),
       });
@@ -8226,7 +8229,7 @@ export const ClassesWorkspace: React.FC = () => {
               <span>Edit Class Slot</span>
             </DialogTitle>
             <p className="text-xs text-muted-foreground">
-              Update schedule time, assigned trainer, capacity, and workout video URL for{" "}
+              Update schedule time, assigned trainer, capacity, trial spots and workout video URL for this session only:{" "}
               <strong className="text-foreground">
                 {editOccurrence?.template_name || editOccurrence?.class_name || "Class"}
               </strong>
@@ -8288,8 +8291,8 @@ export const ClassesWorkspace: React.FC = () => {
               </select>
             </div>
 
-            {/* Capacity & Status */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* Capacity, Trial Spots & Status (this session only) */}
+            <div className="grid grid-cols-3 gap-2">
               <div className="space-y-1">
                 <Label className="text-[11px] font-semibold">Capacity (Max Bookings)</Label>
                 <Input
@@ -8298,6 +8301,17 @@ export const ClassesWorkspace: React.FC = () => {
                   max="100"
                   value={editCapacity}
                   onChange={(e) => setEditCapacity(e.target.value)}
+                  className="h-8 text-xs font-medium"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold">Trial Spots</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  max={editCapacity || "100"}
+                  value={editTrialCapacity}
+                  onChange={(e) => setEditTrialCapacity(e.target.value)}
                   className="h-8 text-xs font-medium"
                 />
               </div>
