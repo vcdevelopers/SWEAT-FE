@@ -263,15 +263,35 @@ export const SecureWorkoutPlayer: React.FC<SecureWorkoutPlayerProps> = ({
 
   // Listen to YouTube player status messages
   useEffect(() => {
+    // Remove the caption module entirely. cc_load_policy=0 only prevents captions being ON by
+    // default; it is overridden when the viewer's YouTube account / TV / device has "always show
+    // captions" enabled. Unloading the module on the DOM load event (handleIframeLoad) is too early
+    // — the player isn't ready yet, so that command is dropped and captions come back when the video
+    // starts. So we also kill them once the player is READY and again when playback first begins.
+    let captionsKilled = false;
+    const killCaptions = () => {
+      sendYouTubeCommand('unloadModule', ['captions']);
+      sendYouTubeCommand('unloadModule', ['cc']);
+    };
+
     const handleMessage = (e: MessageEvent) => {
       try {
         const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         if (!data) return;
 
+        if (data.event === 'onReady') {
+          killCaptions();
+        }
+
         // YouTube Player State: 1 = Playing, 2 = Paused, 0 = Ended, 3 = Buffering
         if (data.event === 'infoDelivery' && data.info) {
           if (typeof data.info.playerState !== 'undefined') {
             setIsPlaying(data.info.playerState === 1);
+            // When playback starts, YouTube reloads the caption track — strip it again (once).
+            if (data.info.playerState === 1 && !captionsKilled) {
+              captionsKilled = true;
+              killCaptions();
+            }
           }
           if (typeof data.info.currentTime === 'number') {
             setCurrentTime(data.info.currentTime);
@@ -287,7 +307,7 @@ export const SecureWorkoutPlayer: React.FC<SecureWorkoutPlayerProps> = ({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [sendYouTubeCommand]);
 
   // Poll current time periodically while playing
   useEffect(() => {
