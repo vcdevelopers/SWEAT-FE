@@ -7,6 +7,7 @@ import { PageHeader, PageBody, KpiTile } from "@/components/enterprise/Page";
 import { crmApi } from "@/api/endpoints/crmApi";
 import { useAuth } from "@/contexts";
 import { isMemberUser } from "@/lib/nav";
+import { hasPermission } from "@/lib/permissions";
 import { WebMemberPortalWorkspace } from "@/components/member-portal/WebMemberPortalWorkspace";
 
 export const Route = createFileRoute("/_shell/")({
@@ -40,17 +41,20 @@ function Dashboard() {
     }
   }, [user, isMemberMode]);
 
-  // If authenticated user is a Member or viewing as member, render the Web Member Portal workspace
-  if (isMemberMode) {
-    return <WebMemberPortalWorkspace />;
-  }
+  const canViewDashboardMetrics = hasPermission(user, "crm.dashboard.view");
 
   // Real data from the live CRM dashboard endpoint (replaces the old client-side demo store).
   const { data, isLoading, isError } = useQuery({
     queryKey: ["exec-dashboard-metrics"],
     queryFn: () => crmApi.getDashboardMetrics({}),
     staleTime: 60_000,
+    enabled: canViewDashboardMetrics && !isMemberMode,
   });
+
+  // If authenticated user is a Member or viewing as member, render the Web Member Portal workspace
+  if (isMemberMode) {
+    return <WebMemberPortalWorkspace />;
+  }
 
   const summary = data?.summary;
   const inr = (v: unknown) => `₹${Number(v || 0).toLocaleString("en-IN")}`;
@@ -84,7 +88,12 @@ function Dashboard() {
       />
 
       <PageBody>
-        {isError ? (
+        {!canViewDashboardMetrics ? (
+          <div className="rounded-xl border border-border/60 bg-muted/40 p-4 text-sm text-muted-foreground">
+            You don&apos;t have permission to view executive dashboard metrics. Contact your
+            administrator if you need access.
+          </div>
+        ) : isError ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
             Could not load dashboard metrics. Please refresh or try again shortly.
           </div>
