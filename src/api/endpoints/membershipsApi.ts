@@ -129,8 +129,11 @@ export const membershipsApi = {
     return res.data;
   },
 
-  reactivationQuote: async (membershipId: string): Promise<ReactivationQuote> => {
-    const res = await api.get(`/tenant/memberships/${membershipId}/reactivation-quote/`);
+  reactivationQuote: async (membershipId: string, days?: number): Promise<ReactivationQuote> => {
+    const res = await api.get(
+      `/tenant/memberships/${membershipId}/reactivation-quote/`,
+      days ? { params: { days } } : {},
+    );
     return res.data;
   },
 
@@ -138,6 +141,7 @@ export const membershipsApi = {
     membershipId: string,
     data?: {
       reason_text?: string;
+      days?: number;
     }
   ): Promise<{ membership: Membership; extension: MembershipExtension; message: string }> => {
     const res = await api.post(`/tenant/memberships/${membershipId}/reactivate/`, data || {});

@@ -1506,14 +1506,29 @@ export const ReactivateModal: React.FC<{
     setSelectedId((expired || candidates[0])?.membership_id || '');
   }, [isOpen, candidates]);
 
-  const { data: quote, isLoading: loadingQuote, error: quoteError } = useQuery<ReactivationQuote>({
-    queryKey: ['reactivation-quote', selectedId],
-    queryFn: () => membershipsApi.reactivationQuote(selectedId),
+  const MAX_REACTIVATION_DAYS = 90;
+  const [daysInput, setDaysInput] = useState('30');
+  useEffect(() => {
+    if (isOpen) setDaysInput('30');
+  }, [isOpen]);
+  const parsedDays = parseInt(daysInput, 10);
+  const daysValid = Number.isFinite(parsedDays) && parsedDays >= 1 && parsedDays <= MAX_REACTIVATION_DAYS;
+  const [days, setDays] = useState(30);
+  useEffect(() => {
+    if (!daysValid) return;
+    const t = setTimeout(() => setDays(parsedDays), 300);
+    return () => clearTimeout(t);
+  }, [parsedDays, daysValid]);
+
+  const { data: quote, isLoading: loadingQuote, isFetching: fetchingQuote, error: quoteError } = useQuery<ReactivationQuote>({
+    queryKey: ['reactivation-quote', selectedId, days],
+    queryFn: () => membershipsApi.reactivationQuote(selectedId, days),
     enabled: isOpen && !!selectedId,
+    placeholderData: (prev) => prev,
   });
 
   const mutation = useMutation({
-    mutationFn: () => membershipsApi.reactivateMembership(selectedId, { reason_text: reason }),
+    mutationFn: () => membershipsApi.reactivateMembership(selectedId, { reason_text: reason, days }),
     onSuccess: (res) => {
       toast.success(res.message || 'Package reactivated.');
       queryClient.invalidateQueries({ queryKey: ['member360'] });
@@ -1526,6 +1541,8 @@ export const ReactivateModal: React.FC<{
   });
 
   const canReactivate = !!quote?.can_reactivate;
+  const quoteMatchesDays = !!quote && Number(quote.days ?? quote.period_days) === parsedDays;
+  const canSubmit = canReactivate && daysValid && quoteMatchesDays && !fetchingQuote;
   const fmtDate = (d?: string | null) =>
     d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
@@ -1565,12 +1582,30 @@ export const ReactivateModal: React.FC<{
             </div>
           ) : quote ? (
             canReactivate ? (
+              <div className="space-y-3">
+              <div>
+                <Label className="text-xs font-semibold">Number of days (1–{MAX_REACTIVATION_DAYS})</Label>
+                <Input
+                  className="mt-1"
+                  type="number"
+                  min={1}
+                  max={MAX_REACTIVATION_DAYS}
+                  value={daysInput}
+                  onChange={(e) => setDaysInput(e.target.value)}
+                />
+                {!daysValid && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">Enter between 1 and {MAX_REACTIVATION_DAYS} days.</p>
+                )}
+              </div>
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm space-y-1.5">
-                <div className="flex justify-between"><span className="text-muted-foreground">Fee (incl. taxes)</span><span className="font-semibold">₹{Number(quote.fee).toLocaleString()}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">New validity</span><span className="font-medium">{quote.period_days} days → {fmtDate(quote.new_end_date)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Reactivation fee</span><span className="font-medium">₹{Number(quote.base_fee ?? quote.fee).toLocaleString()}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">{quote.days ?? quote.period_days} days × ₹{Number(quote.fee_per_day ?? 0).toLocaleString()}/day</span><span className="font-medium">₹{(Number(quote.fee_per_day ?? 0) * Number(quote.days ?? quote.period_days)).toLocaleString()}</span></div>
+                <div className="flex justify-between border-t border-amber-500/20 pt-1.5"><span className="text-muted-foreground">Total (incl. taxes)</span><span className="font-semibold">₹{Number(quote.fee).toLocaleString()}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">New validity</span><span className="font-medium">{quote.days ?? quote.period_days} days → {fmtDate(quote.new_end_date)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Remaining sessions</span><span className="font-medium">{quote.remaining_sessions ?? '—'}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Reactivations so far</span><span className="font-medium">{quote.reactivation_count}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Window ends</span><span className="font-medium">{fmtDate(quote.window_end_date)}</span></div>
+              </div>
               </div>
             ) : (
               <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-600 dark:text-red-400">
@@ -1595,7 +1630,7 @@ export const ReactivateModal: React.FC<{
           <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>
           <Button
             onClick={() => mutation.mutate()}
-            disabled={!canReactivate || mutation.isPending || loadingQuote}
+            disabled={!canSubmit || mutation.isPending || loadingQuote}
             className="bg-amber-600 hover:bg-amber-700 text-white"
           >
             {mutation.isPending ? (

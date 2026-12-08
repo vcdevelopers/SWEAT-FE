@@ -183,6 +183,10 @@ export interface ReactivationQuote {
   window_end_date: string | null;
   new_end_date: string | null;
   fee: string;
+  base_fee?: string;
+  fee_per_day?: string;
+  days?: number;
+  max_days?: number;
   period_days: number;
   window_days: number;
   reactivation_count: number;
