@@ -142,8 +142,18 @@ export const membershipsApi = {
     data?: {
       reason_text?: string;
       days?: number;
+      payment_mode?: 'ONLINE' | 'COMPLIMENTARY';
     }
-  ): Promise<{ membership: Membership; extension: MembershipExtension; message: string }> => {
+  ): Promise<{
+    membership?: Membership;
+    extension?: MembershipExtension;
+    message: string;
+    status?: string;
+    payment_url?: string;
+    order_number?: string;
+    amount?: string;
+    days?: number;
+  }> => {
     const res = await api.post(`/tenant/memberships/${membershipId}/reactivate/`, data || {});
     return res.data;
   },

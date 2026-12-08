@@ -1482,6 +1482,15 @@ export const ReactivateModal: React.FC<{
 }> = ({ isOpen, onClose, member, activeContracts = [], historyContracts = [] }) => {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('Admin post-expiry reactivation');
+  const [paymentMode, setPaymentMode] = useState<'ONLINE' | 'COMPLIMENTARY'>('ONLINE');
+  const [generatedLink, setGeneratedLink] = useState<any>(null);
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentMode('ONLINE');
+      setReason('Admin post-expiry reactivation');
+      setGeneratedLink(null);
+    }
+  }, [isOpen]);
 
   const candidates = useMemo(() => {
     const all = [...(historyContracts || []), ...(activeContracts || [])];
@@ -1528,11 +1537,26 @@ export const ReactivateModal: React.FC<{
   });
 
   const mutation = useMutation({
-    mutationFn: () => membershipsApi.reactivateMembership(selectedId, { reason_text: reason, days }),
-    onSuccess: (res) => {
-      toast.success(res.message || 'Package reactivated.');
-      queryClient.invalidateQueries({ queryKey: ['member360'] });
+    mutationFn: () =>
+      membershipsApi.reactivateMembership(selectedId, { reason_text: reason.trim(), days, payment_mode: paymentMode }),
+    onSuccess: (res: any) => {
+      queryClient.invalidateQueries({ queryKey: ['member-360', member?.id] });
+      queryClient.invalidateQueries({ queryKey: ['member', member?.id] });
       queryClient.invalidateQueries({ queryKey: ['members'] });
+      if (res?.status === 'PAYMENT_LINK_GENERATED' && res.payment_url) {
+        const contract = candidates.find((c) => String(c.membership_id) === String(selectedId));
+        setGeneratedLink({
+          paymentUrl: res.payment_url,
+          amount: res.amount,
+          orderNumber: res.order_number,
+          memberName: member?.name,
+          memberPhone: (member as any)?.phone,
+          packageName: `${contract?.package_name || member?.package_name || 'Package'} — Reactivation (${res.days} days)`,
+        });
+        window.open(res.payment_url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      toast.success(res.message || 'Package reactivated.');
       onClose();
     },
     onError: (err: any) => {
@@ -1542,9 +1566,24 @@ export const ReactivateModal: React.FC<{
 
   const canReactivate = !!quote?.can_reactivate;
   const quoteMatchesDays = !!quote && Number(quote.days ?? quote.period_days) === parsedDays;
-  const canSubmit = canReactivate && daysValid && quoteMatchesDays && !fetchingQuote;
+  const isComplimentary = paymentMode === 'COMPLIMENTARY';
+  const canSubmit =
+    canReactivate && daysValid && quoteMatchesDays && !fetchingQuote && (!isComplimentary || reason.trim().length > 0);
   const fmtDate = (d?: string | null) =>
     d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+  if (generatedLink) {
+    return (
+      <PaymentLinkShareModal
+        isOpen={Boolean(generatedLink)}
+        onClose={() => {
+          setGeneratedLink(null);
+          onClose();
+        }}
+        data={generatedLink}
+      />
+    );
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
@@ -1600,7 +1639,14 @@ export const ReactivateModal: React.FC<{
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm space-y-1.5">
                 <div className="flex justify-between"><span className="text-muted-foreground">Reactivation fee</span><span className="font-medium">₹{Number(quote.base_fee ?? quote.fee).toLocaleString()}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">{quote.days ?? quote.period_days} days × ₹{Number(quote.fee_per_day ?? 0).toLocaleString()}/day</span><span className="font-medium">₹{(Number(quote.fee_per_day ?? 0) * Number(quote.days ?? quote.period_days)).toLocaleString()}</span></div>
-                <div className="flex justify-between border-t border-amber-500/20 pt-1.5"><span className="text-muted-foreground">Total (incl. taxes)</span><span className="font-semibold">₹{Number(quote.fee).toLocaleString()}</span></div>
+                <div className="flex justify-between border-t border-amber-500/20 pt-1.5">
+                  <span className="text-muted-foreground">Total (incl. taxes)</span>
+                  {isComplimentary ? (
+                    <span className="font-semibold"><span className="line-through text-muted-foreground mr-1.5">₹{Number(quote.fee).toLocaleString()}</span>₹0 (Complimentary)</span>
+                  ) : (
+                    <span className="font-semibold">₹{Number(quote.fee).toLocaleString()}</span>
+                  )}
+                </div>
                 <div className="flex justify-between"><span className="text-muted-foreground">New validity</span><span className="font-medium">{quote.days ?? quote.period_days} days → {fmtDate(quote.new_end_date)}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Remaining sessions</span><span className="font-medium">{quote.remaining_sessions ?? '—'}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Reactivations so far</span><span className="font-medium">{quote.reactivation_count}</span></div>
@@ -1620,8 +1666,50 @@ export const ReactivateModal: React.FC<{
 
           {canReactivate && (
             <div>
-              <Label className="text-xs font-semibold">Reason / Note</Label>
-              <Input className="mt-1" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Label className="text-xs font-semibold">Payment</Label>
+              <div className="mt-1 grid grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode('ONLINE');
+                    if (!reason.trim()) setReason('Admin post-expiry reactivation');
+                  }}
+                  className={`p-2 rounded-lg border text-center transition-colors ${
+                    !isComplimentary ? 'border-primary bg-primary/10 font-bold text-primary' : 'border-border hover:bg-muted/40 text-muted-foreground'
+                  }`}
+                >
+                  Online (Razorpay)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode('COMPLIMENTARY');
+                    setReason('');
+                  }}
+                  className={`p-2 rounded-lg border text-center transition-colors ${
+                    isComplimentary ? 'border-primary bg-primary/10 font-bold text-primary' : 'border-border hover:bg-muted/40 text-muted-foreground'
+                  }`}
+                >
+                  Complimentary
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {isComplimentary
+                  ? 'Reactivates now, free of charge. A reason is required.'
+                  : 'Opens a Razorpay payment link. The package is reactivated as soon as the payment is received.'}
+              </p>
+            </div>
+          )}
+
+          {canReactivate && (
+            <div>
+              <Label className="text-xs font-semibold">{isComplimentary ? 'Reason (required)' : 'Reason / Note'}</Label>
+              <Input
+                className="mt-1"
+                value={reason}
+                placeholder={isComplimentary ? 'e.g. Medical leave goodwill' : ''}
+                onChange={(e) => setReason(e.target.value)}
+              />
             </div>
           )}
         </div>
@@ -1636,7 +1724,9 @@ export const ReactivateModal: React.FC<{
             {mutation.isPending ? (
               <><Loader2 className="w-4 h-4 mr-1.5 animate-spin" />Reactivating…</>
             ) : (
-              `Reactivate${quote?.fee ? ` (₹${Number(quote.fee).toLocaleString()})` : ''}`
+              isComplimentary
+                ? 'Reactivate Free'
+                : `Pay via Razorpay${quote?.fee ? ` (₹${Number(quote.fee).toLocaleString()})` : ''}`
             )}
           </Button>
         </DialogFooter>
@@ -1677,7 +1767,8 @@ export const EditPackageModal: React.FC<{
     }),
     onSuccess: () => {
       toast.success('Package dates updated.');
-      queryClient.invalidateQueries({ queryKey: ['member360'] });
+      queryClient.invalidateQueries({ queryKey: ['member-360', member?.id] });
+      queryClient.invalidateQueries({ queryKey: ['member', member?.id] });
       queryClient.invalidateQueries({ queryKey: ['members'] });
       onClose();
     },
