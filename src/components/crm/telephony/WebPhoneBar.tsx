@@ -32,6 +32,7 @@ const DIALPAD_KEYS = [
 export function WebPhoneBar() {
   const {
     connectionStatus,
+    connectionError,
     isUnassignedLine,
     callState,
     activeCall,
@@ -281,7 +282,7 @@ export function WebPhoneBar() {
                       ? "Connecting to carrier..."
                       : isUnassignedLine
                       ? "No Vobiz SIP line assigned to this account"
-                      : "Gateway unlinked or offline"}
+                      : connectionError || "Gateway unlinked or offline"}
                   </span>
                 </div>
                 <Button

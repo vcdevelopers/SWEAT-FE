@@ -39,6 +39,7 @@ export interface EndedCallInfo {
 
 interface WebRTCPhoneContextValue {
   connectionStatus: WebPhoneConnectionStatus;
+  connectionError: string | null;
   isRegistered: boolean;
   isUnassignedLine: boolean;
   callState: WebPhoneCallState;
@@ -139,6 +140,7 @@ function cleanVobizSdp(sdp: string, isOffer: boolean): string {
 
 export const DEFAULT_PHONE_CONTEXT: WebRTCPhoneContextValue = {
   connectionStatus: "DISCONNECTED",
+  connectionError: null,
   isRegistered: false,
   isUnassignedLine: false,
   callState: "IDLE",
@@ -233,6 +235,7 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
   const { isAuthenticated, user } = useAuth();
 
   const [connectionStatus, setConnectionStatus] = React.useState<WebPhoneConnectionStatus>("DISCONNECTED");
+  const [connectionError, setConnectionError] = React.useState<string | null>(null);
   const [isUnassignedLine, setIsUnassignedLine] = React.useState<boolean>(false);
   const [callState, setCallState] = React.useState<WebPhoneCallState>("IDLE");
   const [activeCall, setActiveCall] = React.useState<ActiveCallInfo | null>(null);
@@ -640,6 +643,7 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
       uaRef.current = null;
 
       setConnectionStatus("CONNECTING");
+      setConnectionError(null);
 
       // Enable verbose JsSIP debug output to console for instant troubleshooting
       if (typeof window !== "undefined") {
@@ -716,7 +720,10 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
 
       ua.on("registered", () => {
         console.log("[WebPhone] Successfully registered to Vobiz WebRTC gateway as", creds.username);
-        if (isCurrent()) setConnectionStatus("REGISTERED");
+        if (isCurrent()) {
+          setConnectionError(null);
+          setConnectionStatus("REGISTERED");
+        }
       });
 
       ua.on("unregistered", () => {
@@ -725,7 +732,11 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
 
       ua.on("registrationFailed", (data: any) => {
         console.warn("[WebPhone] Registration failed. Cause:", data?.cause, "Response:", data?.response?.status_code, data?.response?.reason_phrase);
-        if (isCurrent()) setConnectionStatus("ERROR");
+        if (isCurrent()) {
+          const reason = data?.response?.reason_phrase || data?.cause;
+          setConnectionError(reason ? `SIP registration failed (${reason})` : null);
+          setConnectionStatus("ERROR");
+        }
       });
 
       ua.on("newRTCSession", (data: any) => {
@@ -791,9 +802,21 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
 
       uaRef.current = ua; // assigned before start so the first events already see the current UA
       ua.start();
-    } catch (err) {
+    } catch (err: unknown) {
       console.warn("[WebPhone] Could not initialize WebRTC credentials:", err);
-      if (generation === setupGenerationRef.current) setConnectionStatus("ERROR");
+      if (generation === setupGenerationRef.current) {
+        const apiErr = err as { status?: number; response?: { status?: number; data?: { error?: string } }; message?: string };
+        const statusCode = apiErr?.status ?? apiErr?.response?.status;
+        const serverMsg = apiErr?.response?.data?.error;
+        if (statusCode === 403) {
+          setConnectionError(serverMsg || "Telephony permission denied (403)");
+        } else if (serverMsg) {
+          setConnectionError(serverMsg);
+        } else {
+          setConnectionError(null);
+        }
+        setConnectionStatus("ERROR");
+      }
     }
   }, [isAuthenticated, canUseTelephony, userId, isSupported, bindSessionEvents]);
 
@@ -1193,6 +1216,7 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
   const value = React.useMemo<WebRTCPhoneContextValue>(
     () => ({
       connectionStatus,
+      connectionError,
       isRegistered: connectionStatus === "REGISTERED",
       isUnassignedLine,
       callState,
@@ -1211,6 +1235,7 @@ export function WebRTCPhoneProvider({ children }: { children: React.ReactNode })
     }),
     [
       connectionStatus,
+      connectionError,
       isUnassignedLine,
       callState,
       activeCall,
