@@ -192,6 +192,13 @@ export interface ReactivationQuote {
   reactivation_count: number;
   remaining_sessions?: string;
   error?: string | null;
+  previous_end_date?: string | null;
+  gap_days?: number;
+  min_days?: number;
+  max_total_days?: number;
+  default_days?: number;
+  usable_days?: number;
+  counts_from?: 'PREVIOUS_END_DATE' | 'TODAY';
 }
 
 export interface ExtensionCalculationResult {

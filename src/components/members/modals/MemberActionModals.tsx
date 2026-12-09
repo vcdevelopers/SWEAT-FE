@@ -1515,30 +1515,46 @@ export const ReactivateModal: React.FC<{
     setSelectedId((expired || candidates[0])?.membership_id || '');
   }, [isOpen, candidates]);
 
-  const MAX_REACTIVATION_DAYS = 90;
-  const [daysInput, setDaysInput] = useState('30');
+  // Days are counted from the package's previous end date (expiry), so the member also pays for
+  // the gap since expiry. Range/default come from the server quote (min = days since expiry + 1).
+  const [daysInput, setDaysInput] = useState('');
+  const [days, setDays] = useState<number | undefined>(undefined);
   useEffect(() => {
-    if (isOpen) setDaysInput('30');
-  }, [isOpen]);
-  const parsedDays = parseInt(daysInput, 10);
-  const daysValid = Number.isFinite(parsedDays) && parsedDays >= 1 && parsedDays <= MAX_REACTIVATION_DAYS;
-  const [days, setDays] = useState(30);
-  useEffect(() => {
-    if (!daysValid) return;
-    const t = setTimeout(() => setDays(parsedDays), 300);
-    return () => clearTimeout(t);
-  }, [parsedDays, daysValid]);
+    if (isOpen) {
+      setDaysInput('');
+      setDays(undefined);
+    }
+  }, [isOpen, selectedId]);
 
   const { data: quote, isLoading: loadingQuote, isFetching: fetchingQuote, error: quoteError } = useQuery<ReactivationQuote>({
-    queryKey: ['reactivation-quote', selectedId, days],
+    queryKey: ['reactivation-quote', selectedId, days ?? 'default'],
     queryFn: () => membershipsApi.reactivationQuote(selectedId, days),
     enabled: isOpen && !!selectedId,
     placeholderData: (prev) => prev,
   });
 
+  const minDays = Number(quote?.min_days ?? 1);
+  const maxDays = Number(quote?.max_total_days ?? quote?.max_days ?? 90);
+  const gapDays = Number(quote?.gap_days ?? 0);
+  // First quote (no days) carries the default; pre-fill it once.
+  useEffect(() => {
+    if (isOpen && daysInput === '' && quote?.default_days && String(quote.membership_id) === String(selectedId)) {
+      setDaysInput(String(quote.default_days));
+      setDays(Number(quote.default_days));
+    }
+  }, [isOpen, daysInput, quote, selectedId]);
+
+  const parsedDays = parseInt(daysInput, 10);
+  const daysValid = Number.isFinite(parsedDays) && parsedDays >= minDays && parsedDays <= maxDays;
+  useEffect(() => {
+    if (!daysValid || parsedDays === days) return;
+    const t = setTimeout(() => setDays(parsedDays), 300);
+    return () => clearTimeout(t);
+  }, [parsedDays, daysValid, days]);
+
   const mutation = useMutation({
     mutationFn: () =>
-      membershipsApi.reactivateMembership(selectedId, { reason_text: reason.trim(), days, payment_mode: paymentMode }),
+      membershipsApi.reactivateMembership(selectedId, { reason_text: reason.trim(), days: parsedDays, payment_mode: paymentMode }),
     onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ['member-360', member?.id] });
       queryClient.invalidateQueries({ queryKey: ['member', member?.id] });
@@ -1565,7 +1581,8 @@ export const ReactivateModal: React.FC<{
   });
 
   const canReactivate = !!quote?.can_reactivate;
-  const quoteMatchesDays = !!quote && Number(quote.days ?? quote.period_days) === parsedDays;
+  const quoteMatchesDays =
+    !!quote && quote.counts_from === 'PREVIOUS_END_DATE' && Number(quote.days ?? quote.period_days) === parsedDays;
   const isComplimentary = paymentMode === 'COMPLIMENTARY';
   const canSubmit =
     canReactivate && daysValid && quoteMatchesDays && !fetchingQuote && (!isComplimentary || reason.trim().length > 0);
@@ -1623,17 +1640,21 @@ export const ReactivateModal: React.FC<{
             canReactivate ? (
               <div className="space-y-3">
               <div>
-                <Label className="text-xs font-semibold">Number of days (1–{MAX_REACTIVATION_DAYS})</Label>
+                <Label className="text-xs font-semibold">Number of days from expiry ({minDays}–{maxDays})</Label>
                 <Input
                   className="mt-1"
                   type="number"
-                  min={1}
-                  max={MAX_REACTIVATION_DAYS}
+                  min={minDays}
+                  max={maxDays}
                   value={daysInput}
                   onChange={(e) => setDaysInput(e.target.value)}
                 />
-                {!daysValid && (
-                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">Enter between 1 and {MAX_REACTIVATION_DAYS} days.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Expired on {fmtDate(quote.previous_end_date)}
+                  {gapDays > 0 ? ` (${gapDays} day${gapDays === 1 ? '' : 's'} ago)` : ''}. Days are counted from the expiry date.
+                </p>
+                {!daysValid && daysInput !== '' && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">Enter between {minDays} and {maxDays} days.</p>
                 )}
               </div>
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm space-y-1.5">
@@ -1647,7 +1668,10 @@ export const ReactivateModal: React.FC<{
                     <span className="font-semibold">₹{Number(quote.fee).toLocaleString()}</span>
                   )}
                 </div>
-                <div className="flex justify-between"><span className="text-muted-foreground">New validity</span><span className="font-medium">{quote.days ?? quote.period_days} days → {fmtDate(quote.new_end_date)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">New validity</span><span className="font-medium">{fmtDate(quote.previous_end_date)} + {quote.days ?? quote.period_days} days → {fmtDate(quote.new_end_date)}</span></div>
+                {quote.counts_from === 'PREVIOUS_END_DATE' && (
+                  <div className="flex justify-between"><span className="text-muted-foreground">Usable from today</span><span className="font-medium">{quote.usable_days ?? '—'} days</span></div>
+                )}
                 <div className="flex justify-between"><span className="text-muted-foreground">Remaining sessions</span><span className="font-medium">{quote.remaining_sessions ?? '—'}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Reactivations so far</span><span className="font-medium">{quote.reactivation_count}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Window ends</span><span className="font-medium">{fmtDate(quote.window_end_date)}</span></div>
