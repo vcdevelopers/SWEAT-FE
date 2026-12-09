@@ -255,6 +255,10 @@ export const ClassAttendanceModal: React.FC<ClassAttendanceModalProps> = ({
     queryKey: ['class-occurrence-detail', occurrence?.id],
     queryFn: () => (occurrence?.id ? classesApi.getOccurrence(occurrence.id) : null),
     enabled: isOpen && !!occurrence?.id,
+    // Gate (turnstile) check-ins mark attendance on the server every minute; keep the
+    // checked-in count fresh while the roster is open (paused when the tab is hidden).
+    refetchInterval: isOpen ? 30_000 : false,
+    refetchIntervalInBackground: false,
   });
 
   const currentOccurrence = liveOccurrenceData || occurrence;
@@ -283,6 +287,9 @@ export const ClassAttendanceModal: React.FC<ClassAttendanceModalProps> = ({
     queryKey: ['class-occurrence-bookings', occurrence?.id],
     queryFn: () => (occurrence?.id ? classesApi.getBookingsForOccurrence(occurrence.id) : Promise.resolve([])),
     enabled: isOpen && !!occurrence?.id,
+    // Auto-refresh so members who scanned in at the gate show as Present without a reload.
+    refetchInterval: isOpen ? 30_000 : false,
+    refetchIntervalInBackground: false,
   });
 
   const memberBookings = React.useMemo(() => {
