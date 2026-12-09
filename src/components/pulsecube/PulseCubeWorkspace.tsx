@@ -113,6 +113,17 @@ export function PulseCubeWorkspace() {
     onError: (e: any) => toast.error(e?.response?.data?.detail || 'Failed to ignore.'),
   });
 
+  const parqMut = useMutation({
+    mutationFn: (id: string) => pulsecubeApi.markParqComplete(id),
+    onSuccess: (res) => { toast.success(res.message || 'PAR-Q marked completed.'); invalidate(); },
+    onError: (e: any) => toast.error(e?.response?.data?.detail || 'Failed to mark PAR-Q completed.'),
+  });
+  const handleMarkParq = (ev: PulseCubeEvent) => {
+    const who = ev.member_name || 'this member';
+    if (!window.confirm(`Mark PAR-Q as completed for ${who}? They will be able to book classes without filling the form.`)) return;
+    parqMut.mutate(ev.id);
+  };
+
   const handleFix = (ev: PulseCubeEvent) => {
     if (ev.suggested_fix === 'PARQ') {
       if (!ev.user_profile_id) { toast.error('Member link missing for this event.'); return; }
@@ -269,6 +280,11 @@ export function PulseCubeWorkspace() {
                     ) : (
                       <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={() => ev.user_profile_id && navigate({ to: '/members/client-360', search: { memberId: ev.user_profile_id } as any })}>
                         <Users className="w-3.5 h-3.5" /> View Member
+                      </Button>
+                    )}
+                    {ev.status === 'OPEN' && ev.reason_code === 'PARQ_REQUIRED' && (
+                      <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 border-teal-500/30 text-teal-600 dark:text-teal-400 hover:bg-teal-500/10" disabled={parqMut.isPending} onClick={() => handleMarkParq(ev)}>
+                        <ClipboardCheck className="w-3.5 h-3.5" /> Mark PAR-Q done
                       </Button>
                     )}
                     {ev.status === 'OPEN' && (

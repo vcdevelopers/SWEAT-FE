@@ -65,4 +65,12 @@ export const pulsecubeApi = {
     const res = await api.post(`/tenant/pulsecube-events/${id}/ignore/`, note ? { note } : {});
     return res.data;
   },
+
+  markParqComplete: async (
+    id: string,
+    note?: string,
+  ): Promise<{ success: boolean; memberships_updated: string[]; events_resolved: number; message: string }> => {
+    const res = await api.post(`/tenant/pulsecube-events/${id}/mark-parq-complete/`, note ? { note } : {});
+    return res.data;
+  },
 };
