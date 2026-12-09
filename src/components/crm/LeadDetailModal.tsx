@@ -422,16 +422,14 @@ export function LeadDetailModal({
   // Eligibility for booking new trial: checks backend action_eligibility and active trial
   const canBookTrial = React.useMemo(() => {
     if (currentLead?.action_eligibility) {
-      return Boolean(currentLead.action_eligibility.can_book_trial) && !hasActiveTrial;
+      // Trials are per program: an active trial in one program doesn't block another (server checks)
+      return Boolean(currentLead.action_eligibility.can_book_trial);
     }
-    return !hasActiveTrial;
+    return true;
   }, [currentLead?.action_eligibility, hasActiveTrial]);
 
   const cannotBookTrialReason = React.useMemo(() => {
     if (!currentLead) return null;
-    if (hasActiveTrial) {
-      return 'Lead already has an active trial scheduled.';
-    }
     if (currentLead.action_eligibility?.can_book_trial === false) {
       return currentLead.action_eligibility.can_book_trial_reason || 'Trial booking limit reached for this lead under tenant policy.';
     }

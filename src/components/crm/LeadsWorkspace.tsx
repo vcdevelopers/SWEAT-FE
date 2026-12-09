@@ -636,8 +636,8 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
   };
 
   const openTrialModal = (lead: Lead) => {
-    if (lead.current_status === 'CONVERTED' || lead.action_eligibility?.can_book_trial === false) {
-      toast.info('This lead has already been converted to a member. Bookings must be made via the Member schedule.');
+    if (lead.action_eligibility?.can_book_trial === false) {
+      toast.info(lead.action_eligibility?.can_book_trial_reason || 'No free trial available for this lead.');
       return;
     }
     setSelectedLead(lead);
