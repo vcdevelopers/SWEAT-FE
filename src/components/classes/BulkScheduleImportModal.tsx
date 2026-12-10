@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Loader2,
   X,
+  Download,
 } from 'lucide-react';
 import { classesApi } from '@/api/endpoints/classesApi';
 import { toast } from 'sonner';
@@ -29,6 +30,8 @@ interface PreviewRow {
   start: string;
   end: string;
   capacity: number | null;
+  action?: 'create' | 'update' | 'unchanged' | null;
+  existing_class?: string;
 }
 interface PreviewResp {
   summary: {
@@ -37,9 +40,23 @@ interface PreviewResp {
     errors: number;
     with_trainer: number;
     trainer_unresolved: number;
+    to_create?: number;
+    to_update?: number;
+    unchanged?: number;
   };
   rows: PreviewRow[];
 }
+
+export const saveBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 interface Props {
   open: boolean;
@@ -58,6 +75,19 @@ export const BulkScheduleImportModal: React.FC<Props> = ({
   const [committing, setCommitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const [downloading, setDownloading] = React.useState(false);
+
+  const downloadSample = async () => {
+    setDownloading(true);
+    try {
+      const blob = await classesApi.downloadScheduleSample();
+      saveBlob(blob, 'class_schedule_upload_sample.xlsx');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not download the sample file.');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const reset = () => {
     setFile(null);
@@ -95,6 +125,8 @@ export const BulkScheduleImportModal: React.FC<Props> = ({
       const r = res.result;
       toast.success(
         `Created ${r.created} session${r.created === 1 ? '' : 's'}` +
+          (r.updated ? ` · updated ${r.updated}` : '') +
+          (r.unchanged ? ` · ${r.unchanged} unchanged` : '') +
           (r.duplicates ? ` · ${r.duplicates} already existed` : '') +
           (r.errors ? ` · ${r.errors} skipped (errors)` : ''),
       );
@@ -126,9 +158,27 @@ export const BulkScheduleImportModal: React.FC<Props> = ({
           </DialogTitle>
           <p className="text-xs text-muted-foreground mt-0.5">
             One row per class. The importer matches by <b>ID</b> first (branch,
-            class, trainer) and falls back to name — so no mismatches. Preview
-            below before it creates anything.
+            class, trainer) and falls back to name — so no mismatches. A class
+            already at the same branch, date and start time for the same
+            program is <b>updated</b>, not added again. Preview below before
+            anything changes.
           </p>
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs gap-1.5 mt-1"
+              onClick={downloadSample}
+              disabled={downloading}
+            >
+              {downloading ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Download className="size-3.5" />
+              )}
+              Download sample Excel
+            </Button>
+          </div>
         </DialogHeader>
 
         <div className="px-4 pb-4 space-y-3">
@@ -174,9 +224,21 @@ export const BulkScheduleImportModal: React.FC<Props> = ({
                 <span className="px-2.5 py-1 rounded-full bg-chip bg-muted font-semibold">
                   {preview.summary.total} rows
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold">
-                  ✓ {preview.summary.ready} ready
-                </span>
+                {(preview.summary.to_create ?? 0) > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold">
+                    {preview.summary.to_create} new
+                  </span>
+                )}
+                {(preview.summary.to_update ?? 0) > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 font-semibold">
+                    {preview.summary.to_update} to update
+                  </span>
+                )}
+                {(preview.summary.unchanged ?? 0) > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-muted text-muted-foreground font-semibold">
+                    {preview.summary.unchanged} no change
+                  </span>
+                )}
                 {preview.summary.errors > 0 && (
                   <span className="px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300 font-semibold">
                     {preview.summary.errors} with errors
@@ -229,9 +291,22 @@ export const BulkScheduleImportModal: React.FC<Props> = ({
                         </td>
                         <td className="px-2 py-1.5">
                           {r.ok ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                              <CheckCircle2 className="size-3" /> ok
-                            </span>
+                            r.action === 'update' ? (
+                              <span className="text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                                Update
+                                {r.existing_class && r.existing_class !== r.class
+                                  ? ` (was ${r.existing_class})`
+                                  : ''}
+                              </span>
+                            ) : r.action === 'unchanged' ? (
+                              <span className="text-muted-foreground whitespace-nowrap">
+                                No change
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                                <CheckCircle2 className="size-3" /> New
+                              </span>
+                            )
                           ) : (
                             <span className="text-rose-600 dark:text-rose-400">
                               {r.errors.join(', ')}
@@ -246,8 +321,8 @@ export const BulkScheduleImportModal: React.FC<Props> = ({
 
               <div className="flex items-center justify-between gap-2 pt-1">
                 <p className="text-[11px] text-muted-foreground">
-                  Rows with errors are skipped. Sessions that already exist are
-                  not duplicated.
+                  Rows with errors are skipped. Existing classes are updated,
+                  never duplicated.
                 </p>
                 <div className="flex gap-2">
                   <Button
@@ -270,8 +345,9 @@ export const BulkScheduleImportModal: React.FC<Props> = ({
                     ) : (
                       <CheckCircle2 className="size-4 mr-1" />
                     )}
-                    Create {preview.summary.ready} session
-                    {preview.summary.ready === 1 ? '' : 's'}
+                    {(preview.summary.to_update ?? 0) > 0
+                      ? `Apply ${preview.summary.ready} change${preview.summary.ready === 1 ? '' : 's'}`
+                      : `Create ${preview.summary.ready} session${preview.summary.ready === 1 ? '' : 's'}`}
                   </Button>
                 </div>
               </div>

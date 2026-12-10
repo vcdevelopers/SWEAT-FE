@@ -94,6 +94,7 @@ import { ClassBookingBreakdown } from "./ClassBookingBreakdown";
 import { AssignTrainerModal } from "./AssignTrainerModal";
 import { ClassPassScanModal } from "./ClassPassScanModal";
 import { BulkScheduleImportModal } from "./BulkScheduleImportModal";
+import { BulkVideoImportModal } from "./BulkVideoImportModal";
 
 export function normalizeDaysOfWeek(days: any): number[] {
   if (!days) return [];
@@ -796,6 +797,7 @@ export const ClassesWorkspace: React.FC = () => {
   // Modals state
   const [isExcelImportOpen, setIsExcelImportOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [videoImportOpen, setVideoImportOpen] = useState(false);
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ClassCategory | null>(null);
 
@@ -2840,6 +2842,18 @@ export const ClassesWorkspace: React.FC = () => {
               >
                 <FileSpreadsheet className="size-3.5 text-primary" />
                 <span>Upload Schedule</span>
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setVideoImportOpen(true)}
+                className="gap-1.5 h-8 text-xs font-semibold"
+                title="Bulk upload day-wise class video links from Excel"
+              >
+                <Video className="size-3.5 text-primary" />
+                <span>Upload Videos</span>
               </Button>
             )}
             {primaryTab === "sessions" && canCreate && (
@@ -8189,6 +8203,16 @@ export const ClassesWorkspace: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ["class-templates"] });
           queryClient.invalidateQueries({ queryKey: ["calendar-occurrences"] });
           toast.success("Classes schedule updated from Excel!");
+        }}
+      />
+
+      {/* Day-wise class video links import */}
+      <BulkVideoImportModal
+        open={videoImportOpen}
+        onOpenChange={setVideoImportOpen}
+        onDone={() => {
+          queryClient.invalidateQueries({ queryKey: ["class-occurrences"] });
+          queryClient.invalidateQueries({ queryKey: ["calendar-occurrences"] });
         }}
       />
 

@@ -417,10 +417,14 @@ export const classesApi = {
 
   // --- ID-based bulk schedule import ---
   async bulkImportSchedulePreview(file: File): Promise<{
-    summary: { total: number; ready: number; errors: number; with_trainer: number; trainer_unresolved: number };
+    summary: {
+      total: number; ready: number; errors: number; with_trainer: number; trainer_unresolved: number;
+      to_create?: number; to_update?: number; unchanged?: number;
+    };
     rows: Array<{
       row: number; ok: boolean; errors: string[]; date: string; branch: string; class: string;
       trainer: string; trainer_unresolved: boolean; start: string; end: string; capacity: number | null;
+      action?: 'create' | 'update' | 'unchanged' | null; existing_class?: string;
     }>;
   }> {
     const fd = new FormData();
@@ -433,11 +437,54 @@ export const classesApi = {
 
   async bulkImportScheduleCommit(file: File): Promise<{
     status: string;
-    result: { created: number; duplicates: number; errors: number; trainer_assigned: number; trainer_conflict: number; trainer_unresolved: number };
+    result: {
+      created: number; updated?: number; unchanged?: number; duplicates: number; errors: number;
+      trainer_assigned: number; trainer_conflict: number; trainer_unresolved: number;
+    };
   }> {
     const fd = new FormData();
     fd.append('file', file);
     const res = await api.post<any>('/tenant/class-schedule-bulk-import/commit/', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data as any;
+  },
+
+  async downloadScheduleSample(): Promise<Blob> {
+    return api.downloadBlob('/tenant/class-schedule-bulk-import/sample/');
+  },
+
+  // --- Day-wise class video bulk import (upsert by date + program + class type) ---
+  async downloadVideoSample(): Promise<Blob> {
+    return api.downloadBlob('/tenant/class-video-bulk-import/sample/');
+  },
+
+  async bulkImportVideoPreview(file: File): Promise<{
+    summary: {
+      total: number; ready: number; errors: number; to_create: number; to_update: number;
+      unchanged: number; classes_to_change: number;
+    };
+    rows: Array<{
+      row: number; ok: boolean; errors: string[]; date: string; program: string; class_type: string;
+      url: string; old_url: string; action: 'create' | 'update' | 'unchanged' | null;
+      classes: number; classes_to_change: number;
+    }>;
+  }> {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await api.post<any>('/tenant/class-video-bulk-import/preview/', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data as any;
+  },
+
+  async bulkImportVideoCommit(file: File): Promise<{
+    status: string;
+    result: { created: number; updated: number; unchanged: number; errors: number; classes_updated: number };
+  }> {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await api.post<any>('/tenant/class-video-bulk-import/commit/', fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return res.data as any;
