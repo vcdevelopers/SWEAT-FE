@@ -411,6 +411,7 @@ export function TelephonyManager() {
     queryClient.invalidateQueries({ queryKey: ["crm-activities"] });
     queryClient.invalidateQueries({ queryKey: ["lead-timeline"] });
     queryClient.invalidateQueries({ queryKey: ["lead-activities"] });
+    queryClient.invalidateQueries({ queryKey: ["member-renewals"] });
   };
 
   return (

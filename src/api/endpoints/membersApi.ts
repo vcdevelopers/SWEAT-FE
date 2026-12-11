@@ -111,6 +111,37 @@ export const membersApi = {
   // LIFECYCLE ACTION ENDPOINTS
   // --------------------------------------------------------------------------
 
+  async updateRenewalRemark(id: string, remark: string): Promise<{
+    id: string;
+    renewal_remark: string;
+    renewal_remark_updated_at: string;
+  }> {
+    const response = await api.post<{
+      id: string;
+      renewal_remark: string;
+      renewal_remark_updated_at: string;
+    }>(`/tenant/members/${id}/renewal-remark/`, { remark });
+    return response.data;
+  },
+
+  async updateRenewalFollowup(id: string, payload: {
+    followup_at?: string | null;
+    claim?: boolean;
+  }): Promise<{
+    id: string;
+    renewal_followup_at: string | null;
+    renewal_assigned_to_id: string | null;
+    renewal_assigned_to_name: string | null;
+  }> {
+    const response = await api.post<{
+      id: string;
+      renewal_followup_at: string | null;
+      renewal_assigned_to_id: string | null;
+      renewal_assigned_to_name: string | null;
+    }>(`/tenant/members/${id}/renewal-followup/`, payload);
+    return response.data;
+  },
+
   async renewMembership(id: string, data: {
     months?: number | undefined;
     package_id?: string | undefined;

@@ -1399,6 +1399,7 @@ export const crmApi = {
     direction?: string;
     lead_id?: string | number | null;
     lead_name?: string;
+    member_id?: string | null;
   }): Promise<{
     status?: string;
     success?: boolean;
