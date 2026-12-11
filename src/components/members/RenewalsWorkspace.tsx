@@ -24,6 +24,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  X,
 } from 'lucide-react';
 import { membersApi } from '@/api/endpoints/membersApi';
 import type { Member } from '@/types/members';
@@ -57,7 +61,14 @@ export const RenewalsWorkspace: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const { handleSearchChange } = useGlobalSearchSync(searchTerm, setSearchTerm);
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<number>(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const p = Number(sp.get('page'));
+    return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
+  });
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [expirySort, setExpirySort] = useState<'asc' | 'desc' | null>(null);
   const PAGE_SIZE = 15;
 
   const [selectedRenewMember, setSelectedRenewMember] = useState<Member | null>(null);
@@ -75,8 +86,26 @@ export const RenewalsWorkspace: React.FC = () => {
     };
   }, [searchTerm]);
 
-  // Reset page when tab, plan type, or branch changes
+  // Sync page to URL search params so returning from member profile preserves page
   useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (page > 1) {
+      sp.set('page', String(page));
+    } else {
+      sp.delete('page');
+    }
+    const qs = sp.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [page]);
+
+  // Reset page when tab, plan type, or branch changes (skip initial mount to preserve URL page)
+  const isFirstFilterMount = useRef(true);
+  useEffect(() => {
+    if (isFirstFilterMount.current) {
+      isFirstFilterMount.current = false;
+      return;
+    }
     setPage(1);
   }, [activeTab, planType, locationId]);
 
@@ -109,7 +138,27 @@ export const RenewalsWorkspace: React.FC = () => {
     },
   });
 
-  const members = responseData?.results || [];
+  const rawMembers = responseData?.results || [];
+  const members = React.useMemo(() => {
+    let list = rawMembers;
+    if (dateFrom || dateTo) {
+      list = list.filter((m) => {
+        if (!m.expiry_date) return false;
+        const d = m.expiry_date.slice(0, 10);
+        if (dateFrom && d < dateFrom) return false;
+        if (dateTo && d > dateTo) return false;
+        return true;
+      });
+    }
+    if (expirySort) {
+      list = [...list].sort((a, b) => {
+        const ta = a.expiry_date ? new Date(a.expiry_date).getTime() : 0;
+        const tb = b.expiry_date ? new Date(b.expiry_date).getTime() : 0;
+        return expirySort === 'asc' ? ta - tb : tb - ta;
+      });
+    }
+    return list;
+  }, [rawMembers, dateFrom, dateTo, expirySort]);
   const totalCount = responseData?.count || 0;
   const totalPages = responseData?.total_pages || Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
@@ -159,42 +208,42 @@ export const RenewalsWorkspace: React.FC = () => {
       </div>
 
       <div className="max-w-7xl mx-auto w-full px-4 md:px-8 py-6 space-y-6">
-        {/* Tab Filters & Search Bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center bg-muted/50 p-1 rounded-lg border border-border">
-            <button
-              onClick={() => setActiveTab('expiring_soon')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'expiring_soon'
-                  ? 'bg-background text-foreground shadow-sm font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Expiring Soon (30 Days)
-            </button>
-            <button
-              onClick={() => setActiveTab('expired')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'expired'
-                  ? 'bg-background text-foreground shadow-sm font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Already Expired
-            </button>
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'all'
-                  ? 'bg-background text-foreground shadow-sm font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              All Active Contracts
-            </button>
-          </div>
+        {/* Tab Filters & Filter Toolbar */}
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex items-center bg-muted/50 p-1 rounded-lg border border-border overflow-x-auto">
+              <button
+                onClick={() => setActiveTab('expiring_soon')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                  activeTab === 'expiring_soon'
+                    ? 'bg-background text-foreground shadow-sm font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Expiring Soon (30 Days)
+              </button>
+              <button
+                onClick={() => setActiveTab('expired')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                  activeTab === 'expired'
+                    ? 'bg-background text-foreground shadow-sm font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Already Expired
+              </button>
+              <button
+                onClick={() => setActiveTab('all')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                  activeTab === 'all'
+                    ? 'bg-background text-foreground shadow-sm font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                All Active Contracts
+              </button>
+            </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 sm:justify-end">
             <Select
               value={planType}
               onValueChange={(value) => setPlanType(value as PlanTypeFilter)}
@@ -217,16 +266,84 @@ export const RenewalsWorkspace: React.FC = () => {
                 </SelectItem>
               </SelectContent>
             </Select>
+          </div>
 
-            <div className="relative flex-1 sm:max-w-xs">
+          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+            <div className="relative flex-1 min-w-[240px]">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchTerm}
                 onChange={handleSearchChange}
                 placeholder="Search by name, phone, email, or #..."
-                className="pl-9 h-9 text-xs"
+                className="pl-9 h-9 text-xs w-full"
               />
             </div>
+
+            <div className="flex items-center gap-1.5 bg-card border border-border rounded-lg px-2.5 h-9 shrink-0">
+              <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+              <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                Expiry:
+              </span>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="bg-transparent text-xs text-foreground focus:outline-none w-[112px] cursor-pointer"
+                aria-label="Filter expiry from date"
+              />
+              <span className="text-muted-foreground/60 text-xs">→</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="bg-transparent text-xs text-foreground focus:outline-none w-[112px] cursor-pointer"
+                aria-label="Filter expiry to date"
+              />
+              {(dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
+                  className="ml-0.5 p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                  title="Clear date filter"
+                  aria-label="Clear date filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <Button
+              type="button"
+              variant={expirySort ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() =>
+                setExpirySort((prev) =>
+                  prev === null ? 'asc' : prev === 'asc' ? 'desc' : null,
+                )
+              }
+              className="h-9 px-3 text-xs gap-1.5 shrink-0"
+              title="Sort by contract expiry date"
+            >
+              {expirySort === 'asc' ? (
+                <>
+                  <ArrowUp className="w-3.5 h-3.5 text-primary" />
+                  <span>Date: Ascending</span>
+                </>
+              ) : expirySort === 'desc' ? (
+                <>
+                  <ArrowDown className="w-3.5 h-3.5 text-primary" />
+                  <span>Date: Descending</span>
+                </>
+              ) : (
+                <>
+                  <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span>Sort Date</span>
+                </>
+              )}
+            </Button>
           </div>
         </div>
 
@@ -284,7 +401,27 @@ export const RenewalsWorkspace: React.FC = () => {
                     <th className="py-3 px-4">Member</th>
                     <th className="py-3 px-4">Current Plan</th>
                     <th className="py-3 px-4">Home Branch</th>
-                    <th className="py-3 px-4">Contract Expiry</th>
+                    <th className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpirySort((prev) =>
+                            prev === null ? 'asc' : prev === 'asc' ? 'desc' : null,
+                          )
+                        }
+                        className="inline-flex items-center gap-1 uppercase tracking-wider font-semibold text-[10px] hover:text-foreground transition-colors"
+                        title="Sort by contract expiry date"
+                      >
+                        <span>Contract Expiry</span>
+                        {expirySort === 'asc' ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-primary" />
+                        ) : expirySort === 'desc' ? (
+                          <ArrowDown className="w-3.5 h-3.5 text-primary" />
+                        ) : (
+                          <ArrowUpDown className="w-3.5 h-3.5 opacity-60" />
+                        )}
+                      </button>
+                    </th>
                     <th className="py-3 px-4">Sessions Left</th>
                     <th className="py-3 px-4">Outstanding</th>
                     <th className="py-3 px-4 text-right">Actions</th>
@@ -303,7 +440,16 @@ export const RenewalsWorkspace: React.FC = () => {
                       <tr
                         key={member.id}
                         className="hover:bg-muted/20 transition-colors group cursor-pointer"
-                        onClick={() => navigate({ to: '/members/client-360', search: { memberId: member.id } as never })}
+                        onClick={() =>
+                          navigate({
+                            to: '/members/client-360',
+                            search: {
+                              memberId: member.id,
+                              from: 'renewals',
+                              returnPage: String(page),
+                            } as never,
+                          })
+                        }
                       >
                         {/* Member identity */}
                         <td className="py-3 px-4">
