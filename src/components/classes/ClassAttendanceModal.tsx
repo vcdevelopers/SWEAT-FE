@@ -226,8 +226,12 @@ export const ClassAttendanceModal: React.FC<ClassAttendanceModalProps> = ({
     try {
       setIsSavingVideo(true);
       const trimmed = videoInputUrl.trim();
-      await classesApi.updateOccurrenceVideo(occurrence.id, trimmed);
-      toast.success(trimmed ? 'Workout video updated successfully!' : 'Workout video removed successfully!');
+      const res = await classesApi.updateOccurrenceVideo(occurrence.id, trimmed);
+      if (trimmed && res?.already_set) {
+        toast.info('This video is already set for this class.');
+      } else {
+        toast.success(trimmed ? 'Workout video updated successfully!' : 'Workout video removed successfully!');
+      }
       if (!trimmed) {
         queryClient.setQueryData(['class-occurrence-video-stream', occurrence.id], null);
         setShowVideoPlayer(false);
