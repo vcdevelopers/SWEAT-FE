@@ -10,6 +10,7 @@ import { hasPermission, canAccessTelephony } from "@/lib/permissions";
 import { NAV, isOrganizationAdmin, isMemberUser } from "@/lib/nav";
 import { toast } from "sonner";
 import { TelephonyManager, WebRTCPhoneProvider } from "@/components/crm/telephony";
+import { PulseCubeAlerts } from "@/components/pulsecube/PulseCubeAlerts";
 
 export const Route = createFileRoute("/_shell")({
   beforeLoad: async ({ location }) => {
@@ -232,6 +233,7 @@ function ShellLayout() {
     <AppProvider>
       <WebRTCPhoneProvider>
         {mounted && isSalesOrAdmin && <TelephonyManager />}
+        {mounted && isOrganizationAdmin(user) && <PulseCubeAlerts />}
         {shellContent}
       </WebRTCPhoneProvider>
     </AppProvider>
