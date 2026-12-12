@@ -73,6 +73,7 @@ export interface Member {
   latest_call_disposition?: string | null;
   latest_call_notes?: string | null;
   latest_call_at?: string | null;
+  call_count?: number;
   renewal_followup_at?: string | null;
   renewal_assigned_to_id?: string | null;
   renewal_assigned_to_name?: string | null;
@@ -384,6 +385,7 @@ export interface Member360Data {
   latest_call_disposition?: string | null;
   latest_call_notes?: string | null;
   latest_call_at?: string | null;
+  call_count?: number;
   renewal_followup_at?: string | null;
   renewal_assigned_to_id?: string | null;
   renewal_assigned_to_name?: string | null;
@@ -417,6 +419,7 @@ export interface Member360Data {
   latest_call_disposition?: string | null;
   latest_call_notes?: string | null;
   latest_call_at?: string | null;
+  call_count?: number;
   renewal_followup_at?: string | null;
   renewal_assigned_to_id?: string | null;
   renewal_assigned_to_name?: string | null;

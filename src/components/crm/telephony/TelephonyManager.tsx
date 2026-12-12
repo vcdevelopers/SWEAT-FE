@@ -64,6 +64,16 @@ export function TelephonyManager() {
 
   // Deduplication & tracking refs
   const disposedSessionsRef = React.useRef<Set<string>>(new Set());
+  const disposedPhoneTimestampsRef = React.useRef<Map<string, number>>(new Map());
+  const PHONE_DEDUP_WINDOW_MS = 10_000;
+
+  const isPhoneRecentlyDisposed = React.useCallback((phone?: string | null) => {
+    if (!phone) return false;
+    const digits = phone.replace(/\D/g, "").slice(-10);
+    if (!digits) return false;
+    const ts = disposedPhoneTimestampsRef.current.get(digits);
+    return typeof ts === "number" && Date.now() - ts < PHONE_DEDUP_WINDOW_MS;
+  }, []);
   const isDispositionOpenRef = React.useRef<boolean>(false);
   const callEndedDataRef = React.useRef<CallEndedData | null>(null);
   const lastPoppedSessionRef = React.useRef<string | null>(null);
@@ -88,10 +98,10 @@ export function TelephonyManager() {
       const isRemoteOurDid = Boolean(callerDidDigits && lastEndedCall.remoteIdentity?.includes(callerDidDigits));
       const realPhone = activePopup?.caller_phone || (lastEndedCall.remoteIdentity && !isRemoteOurDid ? lastEndedCall.remoteIdentity : (activePopup?.caller_phone || lastEndedCall.remoteIdentity));
 
-      // Ignore if this session or phone number was already disposed
+      // Ignore if this session was already disposed (or phone disposed within 10s for same-call WebRTC+SSE race)
       if (
         disposedSessionsRef.current.has(sessId) ||
-        (realPhone && disposedSessionsRef.current.has(realPhone))
+        isPhoneRecentlyDisposed(realPhone)
       ) {
         console.log("[TelephonyManager] Call session already disposed, skipping duplicate modal:", sessId);
         clearLastEndedCall();
@@ -281,11 +291,11 @@ export function TelephonyManager() {
             const data: CallEndedData = JSON.parse(e.data);
             console.log("[Telephony SSE] Call ended event:", data);
 
-            // Deduplication: if session or phone was already disposed, ignore
+            // Deduplication: if session was already disposed (or phone disposed within 10s), ignore
             if (
               (data.session_id && disposedSessionsRef.current.has(data.session_id)) ||
               (data.call_uuid && disposedSessionsRef.current.has(data.call_uuid)) ||
-              (data.caller_phone && disposedSessionsRef.current.has(data.caller_phone))
+              isPhoneRecentlyDisposed(data.caller_phone)
             ) {
               console.log("[Telephony SSE] Skipping duplicate CALL_ENDED for already-disposed session:", data.session_id);
               return;
@@ -394,7 +404,10 @@ export function TelephonyManager() {
       disposedSessionsRef.current.add(callEndedData.call_uuid);
     }
     if (callEndedData?.caller_phone) {
-      disposedSessionsRef.current.add(callEndedData.caller_phone);
+      const digits = callEndedData.caller_phone.replace(/\D/g, "").slice(-10);
+      if (digits) {
+        disposedPhoneTimestampsRef.current.set(digits, Date.now());
+      }
     }
 
     setIsDispositionOpen(false);

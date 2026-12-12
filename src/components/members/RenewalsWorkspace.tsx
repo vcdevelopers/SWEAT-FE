@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { LeadCallButton } from '@/components/crm/telephony/LeadCallButton';
+import { FollowupReminderCell } from '@/components/common/FollowupReminderCell';
 import { membersApi } from '@/api/endpoints/membersApi';
 import type { Member } from '@/types/members';
 import { Button } from '@/components/ui/button';
@@ -79,24 +80,18 @@ export const RenewalsWorkspace: React.FC = () => {
   const [editingRemarkId, setEditingRemarkId] = useState<string | null>(null);
   const [draftRemark, setDraftRemark] = useState('');
   const [savingRemarkId, setSavingRemarkId] = useState<string | null>(null);
-  const [editingFollowupId, setEditingFollowupId] = useState<string | null>(null);
-  const [draftFollowupAt, setDraftFollowupAt] = useState('');
-  const [savingFollowupId, setSavingFollowupId] = useState<string | null>(null);
 
-  const handleSaveFollowup = async (memberId: string, nextValue: string | null) => {
-    setSavingFollowupId(memberId);
+  const handleSaveFollowup = async (memberId: string, nextIso: string | null) => {
     try {
       await membersApi.updateRenewalFollowup(memberId, {
-        followup_at: nextValue ? new Date(nextValue).toISOString() : null,
+        followup_at: nextIso,
         claim: true,
       });
-      setEditingFollowupId(null);
       await queryClient.invalidateQueries({ queryKey: ['member-renewals'] });
-      toast.success(nextValue ? 'Follow-up reminder saved' : 'Follow-up reminder cleared');
-    } catch {
+      toast.success(nextIso ? 'Follow-up reminder saved' : 'Follow-up reminder cleared');
+    } catch (err) {
       toast.error('Failed to update follow-up reminder');
-    } finally {
-      setSavingFollowupId(null);
+      throw err;
     }
   };
 
@@ -108,14 +103,6 @@ export const RenewalsWorkspace: React.FC = () => {
     } catch {
       // Non-blocking claim
     }
-  };
-
-  const toLocalDateTimeInput = (iso?: string | null) => {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
 
   const handleSaveRemark = async (memberId: string) => {
@@ -670,14 +657,24 @@ export const RenewalsWorkspace: React.FC = () => {
                           ) : (
                             <div className="flex items-start justify-between gap-1.5 group/remark">
                               <div className="space-y-1 min-w-0">
-                                {member.latest_call_disposition && (
-                                  <Badge
-                                    variant="outline"
-                                    className={`text-[10px] py-0 px-1.5 ${getDispositionBadgeClass(member.latest_call_disposition)}`}
-                                  >
-                                    {formatDispositionLabel(member.latest_call_disposition)}
-                                  </Badge>
-                                )}
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  {member.latest_call_disposition && (
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[10px] py-0 px-1.5 ${getDispositionBadgeClass(member.latest_call_disposition)}`}
+                                    >
+                                      {formatDispositionLabel(member.latest_call_disposition)}
+                                    </Badge>
+                                  )}
+                                  {(member.call_count ?? 0) > 0 && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[10px] py-0 px-1.5 font-medium"
+                                    >
+                                      {member.call_count} {member.call_count === 1 ? 'call' : 'calls'}
+                                    </Badge>
+                                  )}
+                                </div>
                                 {(member.renewal_remark || member.latest_call_notes) ? (
                                   <p
                                     className="text-[11px] text-foreground/90 line-clamp-2"
@@ -709,109 +706,11 @@ export const RenewalsWorkspace: React.FC = () => {
 
                         {/* Follow-up Reminder Date & Owner */}
                         <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                          {editingFollowupId === member.id ? (
-                            <div className="flex flex-col gap-1.5 min-w-[170px]">
-                              <input
-                                type="datetime-local"
-                                value={draftFollowupAt}
-                                onChange={(e) => setDraftFollowupAt(e.target.value)}
-                                className="h-7 text-[11px] bg-background border border-border rounded px-1.5"
-                              />
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="default"
-                                  className="h-6 text-[10px] px-2 bg-emerald-600 hover:bg-emerald-700 text-white"
-                                  disabled={savingFollowupId === member.id || !draftFollowupAt}
-                                  onClick={() => handleSaveFollowup(member.id, draftFollowupAt)}
-                                >
-                                  Save
-                                </Button>
-                                {member.renewal_followup_at && (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-6 text-[10px] px-1.5 text-rose-500"
-                                    disabled={savingFollowupId === member.id}
-                                    onClick={() => handleSaveFollowup(member.id, null)}
-                                  >
-                                    Clear
-                                  </Button>
-                                )}
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-6 text-[10px] px-1.5"
-                                  onClick={() => setEditingFollowupId(null)}
-                                >
-                                  Cancel
-                                </Button>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="space-y-1">
-                              {(() => {
-                                const fuIso = member.renewal_followup_at;
-                                if (!fuIso) {
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingFollowupId(member.id);
-                                        setDraftFollowupAt(toLocalDateTimeInput(new Date().toISOString()));
-                                      }}
-                                      className="text-[11px] text-primary hover:underline flex items-center gap-1"
-                                    >
-                                      <Calendar className="w-3 h-3" />
-                                      Set reminder
-                                    </button>
-                                  );
-                                }
-                                const fuDate = new Date(fuIso);
-                                const now = new Date();
-                                const isOverdue = fuDate.getTime() < now.getTime();
-                                const isToday = fuDate.toDateString() === now.toDateString();
-                                const label = fuDate.toLocaleString('en-GB', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                });
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingFollowupId(member.id);
-                                      setDraftFollowupAt(toLocalDateTimeInput(fuIso));
-                                    }}
-                                    className="text-left group/fu"
-                                    title="Click to reschedule follow-up"
-                                  >
-                                    <Badge
-                                      variant="outline"
-                                      className={`text-[10px] py-0 px-1.5 ${
-                                        isOverdue
-                                          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-                                          : isToday
-                                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                                          : 'bg-muted/50 text-foreground border-border'
-                                      }`}
-                                    >
-                                      {isOverdue ? 'Overdue · ' : isToday ? 'Today · ' : ''}
-                                      {label}
-                                    </Badge>
-                                  </button>
-                                );
-                              })()}
-                              <div className="text-[10px] text-muted-foreground">
-                                {member.renewal_assigned_to_name ? (
-                                  <span>Owner: {member.renewal_assigned_to_name}</span>
-                                ) : (
-                                  <span className="italic">Unassigned</span>
-                                )}
-                              </div>
-                            </div>
-                          )}
+                          <FollowupReminderCell
+                            followupAt={member.renewal_followup_at}
+                            ownerName={member.renewal_assigned_to_name}
+                            onSave={(nextIso) => handleSaveFollowup(member.id, nextIso)}
+                          />
                         </td>
 
                         {/* Actions */}
