@@ -43,6 +43,8 @@ export const REASON_TEXT: Record<string, string> = {
   META_FORM_NOT_CONNECTED: 'Meta form needs connecting',
   STAFF_LEADS_REASSIGNED: 'Leads moved from inactive staff',
   STAFF_LEADS_NOT_REASSIGNED: 'Leads stuck with inactive staff',
+  GATE_OFFLINE: 'Gate offline',
+  GATE_SERVER_UNREACHABLE: 'Gate server unreachable',
 };
 
 /**
