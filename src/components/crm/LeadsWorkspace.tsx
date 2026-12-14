@@ -2609,7 +2609,25 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                 setIsDetailOpen(true);
               }
             } catch {
-              toast.error('Unable to open the existing lead details.');
+              // Not this rep's lead. If it's unassigned or its owner has left, offer to take it.
+              if (!window.confirm('This lead is not assigned to you. If nobody is working on it (unassigned, or the owner has left), it will be assigned to you now. Take this lead?')) {
+                return;
+              }
+              try {
+                const claimed = await crmApi.claimLead(leadId);
+                toast.success('Lead assigned to you.');
+                setSelectedLead(claimed);
+                setIsDetailOpen(true);
+                refetch();
+              } catch (err: any) {
+                const data = err?.response?.data || {};
+                if (data.code === 'ALREADY_MEMBER' && data.member_id) {
+                  toast.info(data.error || 'Already a member.');
+                  router.navigate({ to: '/members/client-360', search: { memberId: data.member_id } as any });
+                } else {
+                  toast.error(data.error || 'Unable to open this lead.');
+                }
+              }
             }
           }
         }}

@@ -331,6 +331,12 @@ export const crmApi = {
     return res.data;
   },
 
+  /** "Take this lead": assigns an unassigned lead, or one whose owner has left, to the current rep. */
+  claimLead: async (id: string): Promise<Lead> => {
+    const res = await api.post<Lead>(`/tenant/leads/${id}/claim/`, {});
+    return res.data;
+  },
+
   createLead: async (payload: CreateLeadPayload): Promise<Lead> => {
     const res = await api.post<Lead>('/tenant/leads/', payload);
     return res.data;
