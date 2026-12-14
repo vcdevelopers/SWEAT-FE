@@ -2236,9 +2236,9 @@ export function ConfigurationWorkspace() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between p-4 rounded-lg border border-border/60 bg-muted/20">
                   <div className="space-y-0.5">
-                    <Label className="text-sm font-semibold text-foreground">Enable Reward Points Accrual</Label>
+                    <Label className="text-sm font-semibold text-foreground">Reward Coins</Label>
                     <p className="text-xs text-muted-foreground">
-                      Automatically award loyalty points to members upon successful plan and renewal payments.
+                      On: members earn coins on payments and can use them in the app. Off: no coins are earned or used, and the app hides coins. Balances are kept.
                     </p>
                   </div>
                   <Switch
