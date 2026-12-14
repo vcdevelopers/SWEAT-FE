@@ -12,6 +12,8 @@ import { toast } from "sonner";
 import { TelephonyManager, WebRTCPhoneProvider } from "@/components/crm/telephony";
 import { PulseCubeAlerts } from "@/components/pulsecube/PulseCubeAlerts";
 
+import { StaffNotificationAlerts } from "@/components/shell/StaffNotificationAlerts";
+
 export const Route = createFileRoute("/_shell")({
   beforeLoad: async ({ location }) => {
     // If running on server during SSR, skip guard so SSR doesn't redirect before client hydration
@@ -234,6 +236,7 @@ function ShellLayout() {
       <WebRTCPhoneProvider>
         {mounted && isSalesOrAdmin && <TelephonyManager />}
         {mounted && isOrganizationAdmin(user) && <PulseCubeAlerts />}
+        {mounted && user && !isMemberUser(user) && <StaffNotificationAlerts who={user.email || user.id || 'staff'} />}
         {shellContent}
       </WebRTCPhoneProvider>
     </AppProvider>

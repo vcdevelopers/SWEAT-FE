@@ -27,7 +27,8 @@ import {
   DialogContent,
 } from "@/components/ui/dialog";
 import { useApp, useLocations, useAuth } from "@/contexts";
-import { ALL_NAV_ITEMS, findNavItem, isOrganizationAdmin } from "@/lib/nav";
+import { ALL_NAV_ITEMS, findNavItem, isOrganizationAdmin, isMemberUser } from "@/lib/nav";
+import { EnableAlertsButton, AlertSettingsRow } from "./StaffNotificationAlerts";
 import { hasPermission, canAccessTelephony } from "@/lib/permissions";
 import { isSubmoduleAllowed } from "@/lib/modules-config";
 import { useRouterState, useRouter, Link } from "@tanstack/react-router";
@@ -671,6 +672,9 @@ export function Topbar() {
 
 
 
+          {/* Turn on alerts (staff only, hidden once the browser allows alerts) */}
+          {user && !isMemberUser(user) && <EnableAlertsButton />}
+
           {/* Notifications Center */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -762,6 +766,7 @@ export function Topbar() {
                   ))
                 )}
               </div>
+              {user && !isMemberUser(user) && <AlertSettingsRow />}
             </DropdownMenuContent>
           </DropdownMenu>
 
