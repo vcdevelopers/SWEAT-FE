@@ -170,6 +170,9 @@ export function NewLeadModal({
 
   // Duplicate Lead Detection
   const [duplicateMatches, setDuplicateMatches] = React.useState<any[]>([]);
+  // Current member with this phone/email: show one "Already a member" row instead of old lead records
+  const [existingMember, setExistingMember] = React.useState<any | null>(null);
+  const hasDuplicate = duplicateMatches.length > 0 || !!existingMember;
   const [isCheckingDuplicate, setIsCheckingDuplicate] = React.useState(false);
 
   // --- Backend-Authoritative Queries ---
@@ -320,6 +323,7 @@ export function NewLeadModal({
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanPhone && !cleanEmail) {
       setDuplicateMatches([]);
+      setExistingMember(null);
       return;
     }
 
@@ -331,6 +335,7 @@ export function NewLeadModal({
         if (cleanEmail) dupParams.email = cleanEmail;
         const res = await crmApi.checkDuplicates(dupParams);
         setDuplicateMatches(res.has_duplicate ? res.matches : []);
+        setExistingMember(res.member || null);
       } catch (err) {
         // Silently ignore check duplicate network hiccups
       } finally {
@@ -403,6 +408,7 @@ export function NewLeadModal({
     setTriggerAiCall(true);
     setFormErrors({});
     setDuplicateMatches([]);
+    setExistingMember(null);
   };
 
   React.useEffect(() => {
@@ -556,6 +562,10 @@ export function NewLeadModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (existingMember) {
+      toast.error('This person is already a member. Open their member profile instead.');
+      return;
+    }
     if (duplicateMatches.length > 0) {
       toast.error('This lead already exists. Use "Update & Reactivate Existing Lead" or open the existing profile.');
       return;
@@ -588,8 +598,39 @@ export function NewLeadModal({
         {/* Scrollable Form Body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 space-y-6">
+            {/* Already a member: one row, opens Client 360 */}
+            {existingMember && (
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 dark:bg-emerald-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <UserCheck className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <h4 className="text-sm font-bold text-foreground">
+                      Already a member: {existingMember.full_name}
+                    </h4>
+                    <p className="text-xs text-muted-foreground">
+                      {[existingMember.member_number, existingMember.branch_name].filter(Boolean).join(' • ') || 'Has an active package'}. No new lead needed.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    onOpenChange(false);
+                    window.location.href = `/members/client-360?memberId=${existingMember.profile_id}`;
+                  }}
+                  className="h-8 px-3 text-xs gap-1.5 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold self-start sm:self-center cursor-pointer"
+                >
+                  <span>Open Member Profile</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            )}
+
             {/* Duplicate Lead Detection Alert */}
-            {duplicateMatches.length > 0 && (
+            {!existingMember && duplicateMatches.length > 0 && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 dark:bg-amber-950/20 p-4 space-y-3 text-amber-900 dark:text-amber-200 shadow-xs">
                 <div className="flex items-start gap-3">
                   <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
@@ -1467,7 +1508,7 @@ export function NewLeadModal({
             >
               Cancel
             </Button>
-            {duplicateMatches.length > 0 && (
+            {!existingMember && duplicateMatches.length > 0 && (
               <Button
                 type="button"
                 size="sm"
@@ -1488,9 +1529,9 @@ export function NewLeadModal({
             <Button
               type="submit"
               size="sm"
-              disabled={createMutation.isPending || duplicateMatches.length > 0}
+              disabled={createMutation.isPending || hasDuplicate}
               className={`h-9 px-5 text-xs sm:text-sm font-semibold shadow-xs ${
-                duplicateMatches.length > 0
+                hasDuplicate
                   ? 'bg-muted text-muted-foreground cursor-not-allowed border border-border opacity-70'
                   : 'bg-primary text-primary-foreground'
               }`}
@@ -1500,6 +1541,8 @@ export function NewLeadModal({
                   <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
                   Creating Lead...
                 </>
+              ) : existingMember ? (
+                'Already a Member'
               ) : duplicateMatches.length > 0 ? (
                 'Lead Already Exists (Cannot Create)'
               ) : (

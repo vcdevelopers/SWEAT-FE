@@ -309,6 +309,7 @@ export interface ReferrerOption {
 
 export interface DuplicateCheckResult {
   has_duplicate: boolean;
+  member?: { profile_id: string; user_id: string; full_name: string; member_number?: string | null; branch_name?: string | null } | null;
   matches: Array<{
     id: string;
     full_name: string;
