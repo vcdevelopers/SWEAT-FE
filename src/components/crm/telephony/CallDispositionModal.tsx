@@ -144,6 +144,7 @@ export function CallDispositionModal({
         direction: callEndedData.direction,
         lead_id: callEndedData.lead_id,
         lead_name: callEndedData.lead_name,
+        member_id: callEndedData.member_id,
       });
 
       if (res.whatsapp_sent) {

@@ -6,6 +6,7 @@
 
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+import { FollowupReminderCell } from '@/components/common/FollowupReminderCell';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users,
@@ -662,6 +663,33 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
 
   const [callingLeadId, setCallingLeadId] = React.useState<string | null>(null);
   const { isRegistered: isWebPhoneReady, makeCall: makeWebPhoneCall } = useWebRTCPhone();
+
+  const handleSaveLeadFollowup = async (lead: Lead, nextIso: string | null) => {
+    try {
+      if (nextIso === null && lead.next_followup_task_id) {
+        await crmApi.cancelFollowupTask(lead.next_followup_task_id, { reason: 'Cleared from leads table' });
+      } else if (nextIso && lead.next_followup_task_id) {
+        await crmApi.rescheduleFollowupTask(lead.next_followup_task_id, { due_at: nextIso });
+      } else if (nextIso) {
+        await crmApi.createFollowupTask({
+          lead_id: lead.id,
+          task_type: 'CALL',
+          due_at: nextIso,
+          priority: 'MEDIUM',
+          assigned_to_user: lead.assigned_sales_user || undefined,
+        });
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['lead-summary-metrics'] }),
+        queryClient.invalidateQueries({ queryKey: ['crm-followups'] }),
+      ]);
+      toast.success(nextIso ? 'Lead follow-up reminder saved' : 'Lead follow-up reminder cleared');
+    } catch (err) {
+      toast.error('Failed to update lead follow-up');
+      throw err;
+    }
+  };
 
   const handleQuickCall = async (lead: Lead) => {
     const phoneToCall = lead.phone_normalized || lead.phone;
@@ -1912,6 +1940,7 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                       </th>
 
                       <th className="px-4 py-3.5 min-w-[150px] select-none">Last Call</th>
+                      <th className="px-4 py-3.5 min-w-[165px] select-none">Follow-up</th>
 
                       <th className="px-5 py-3.5 min-w-[170px] text-right">Actions</th>
                     </tr>
@@ -2155,24 +2184,45 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
 
                           {/* 5b. Last Call Outcome */}
                           <td className="px-4 py-3.5 min-w-[150px]">
-                            {lead.last_call_disposition_display ? (
-                              <div className="space-y-0.5">
-                                <Badge
-                                  variant="outline"
-                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md inline-flex items-center gap-1 ${dispositionBadgeClass(lead.last_call_disposition)}`}
-                                >
-                                  <Phone className="w-2.5 h-2.5 shrink-0" />
-                                  {lead.last_call_disposition_display}
-                                </Badge>
-                                {lead.last_call_at && (
-                                  <div className="text-[10px] text-muted-foreground font-mono">
-                                    {formatLeadDateTime(lead.last_call_at).date}, {formatLeadDateTime(lead.last_call_at).time}
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground/50">No calls yet</span>
-                            )}
+                            <div className="space-y-1">
+                              {lead.last_call_disposition_display ? (
+                                <div className="space-y-0.5">
+                                  <Badge
+                                    variant="outline"
+                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-md inline-flex items-center gap-1 ${dispositionBadgeClass(lead.last_call_disposition)}`}
+                                  >
+                                    <Phone className="w-2.5 h-2.5 shrink-0" />
+                                    {lead.last_call_disposition_display}
+                                  </Badge>
+                                  {lead.last_call_at && (
+                                    <div className="text-[10px] text-muted-foreground font-mono">
+                                      {formatLeadDateTime(lead.last_call_at).date}, {formatLeadDateTime(lead.last_call_at).time}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-xs text-muted-foreground/50">No calls yet</span>
+                              )}
+                              {(lead.call_count ?? 0) > 0 && (
+                                <div>
+                                  <Badge
+                                    variant="secondary"
+                                    className="text-[10px] py-0 px-1.5 font-medium"
+                                  >
+                                    {lead.call_count} {lead.call_count === 1 ? 'call' : 'calls'}
+                                  </Badge>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* 5c. Follow-up Reminder Date */}
+                          <td className="px-4 py-3.5 min-w-[165px]" onClick={(e) => e.stopPropagation()}>
+                            <FollowupReminderCell
+                              followupAt={lead.next_followup_at}
+                              showOwner={false}
+                              onSave={(nextIso) => handleSaveLeadFollowup(lead, nextIso)}
+                            />
                           </td>
 
                           {/* 6. Actions */}

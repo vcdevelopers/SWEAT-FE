@@ -330,6 +330,7 @@ export const ClassesWorkspace: React.FC = () => {
   const [isAssignVideoOpen, setIsAssignVideoOpen] = useState<boolean>(false);
   const [editOccurrence, setEditOccurrence] = useState<ClassOccurrence | null>(null);
   const [scanOccurrence, setScanOccurrence] = useState<ClassOccurrence | null>(null);
+  const [editTitleOverride, setEditTitleOverride] = useState("");
   const [editDate, setEditDate] = useState("");
   const [editStartTime, setEditStartTime] = useState("");
   const [editEndTime, setEditEndTime] = useState("");
@@ -345,6 +346,7 @@ export const ClassesWorkspace: React.FC = () => {
 
   const handleOpenEditSlot = (occ: ClassOccurrence) => {
     setEditOccurrence(occ);
+    setEditTitleOverride((occ as any).title_override || "");
     setEditDate(occ.occurrence_date || "");
 
     let sTime = occ.start_time || "";
@@ -452,6 +454,7 @@ export const ClassesWorkspace: React.FC = () => {
     try {
       setIsSavingEdit(true);
       await classesApi.updateOccurrence(editOccurrence.id, {
+        title_override: editTitleOverride.trim() || null,
         occurrence_date: editDate,
         start_time: editStartTime.length === 5 ? `${editStartTime}:00` : editStartTime,
         end_time: editEndTime.length === 5 ? `${editEndTime}:00` : editEndTime,
@@ -8262,6 +8265,21 @@ export const ClassesWorkspace: React.FC = () => {
           </DialogHeader>
 
           <div className="space-y-3.5 py-2 text-xs">
+            {/* Custom Class Name */}
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold">Custom Class Name (Optional)</Label>
+              <Input
+                value={editTitleOverride}
+                onChange={(e) => setEditTitleOverride(e.target.value)}
+                placeholder={
+                  editOccurrence?.template_name ||
+                  editOccurrence?.class_name ||
+                  "Leave blank to use template name"
+                }
+                className="h-8 text-xs font-medium"
+              />
+            </div>
+
             {/* Date & Times */}
             <div className="grid grid-cols-3 gap-2">
               <div className="space-y-1">

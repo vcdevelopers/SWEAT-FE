@@ -54,6 +54,9 @@ export interface Lead {
   last_call_disposition?: string | null;
   last_call_disposition_display?: string | null;
   last_call_at?: string | null;
+  call_count?: number;
+  next_followup_at?: string | null;
+  next_followup_task_id?: string | null;
   assigned_sales_user?: string | null;
   assigned_sales_name?: string | null;
   assigned_trainer_user?: string | null;

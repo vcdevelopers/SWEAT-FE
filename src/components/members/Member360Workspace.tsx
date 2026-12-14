@@ -758,24 +758,47 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
       {/* --------------------------------------------------------------------- */}
       <div className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-20 px-4 md:px-8 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="sm"
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
+            <button
+              type="button"
               onClick={() => navigate({ to: '/members' })}
-              className="text-muted-foreground hover:text-foreground -ml-2"
+              className="text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
             >
-              <ArrowLeft className="w-4 h-4 mr-1.5" />
-              <span className="hidden sm:inline">Member Directory</span>
-            </Button>
-            <span className="text-muted-foreground/40 hidden sm:inline">/</span>
-            <span className="text-sm font-semibold truncate max-w-[200px] sm:max-w-none">
+              Members
+            </button>
+            {(() => {
+              const sp = new URLSearchParams(window.location.search);
+              const from = sp.get('from');
+              const returnPage = sp.get('returnPage');
+              if (from === 'renewals') {
+                return (
+                  <>
+                    <span className="text-muted-foreground/40">/</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate({
+                          to: '/members/renewals',
+                          search: returnPage && Number(returnPage) > 1 ? ({ page: Number(returnPage) } as never) : undefined,
+                        })
+                      }
+                      className="text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+                    >
+                      Renewals
+                    </button>
+                  </>
+                );
+              }
+              return null;
+            })()}
+            <span className="text-muted-foreground/40">/</span>
+            <span className="font-semibold truncate max-w-[200px] sm:max-w-none">
               {header.name}
             </span>
-            <span className="text-xs text-muted-foreground font-mono bg-muted/60 px-2 py-0.5 rounded">
+            <span className="text-xs text-muted-foreground font-mono bg-muted/60 px-2 py-0.5 rounded shrink-0">
               {header.member_number}
             </span>
-          </div>
+          </nav>
 
           <div className="flex items-center gap-2">
             <Button

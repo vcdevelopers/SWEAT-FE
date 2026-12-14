@@ -24,7 +24,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  X,
+  Pencil,
+  Check,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { LeadCallButton } from '@/components/crm/telephony/LeadCallButton';
+import { FollowupReminderCell } from '@/components/common/FollowupReminderCell';
 import { membersApi } from '@/api/endpoints/membersApi';
 import type { Member } from '@/types/members';
 import { Button } from '@/components/ui/button';
@@ -57,10 +66,81 @@ export const RenewalsWorkspace: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const { handleSearchChange } = useGlobalSearchSync(searchTerm, setSearchTerm);
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<number>(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const p = Number(sp.get('page'));
+    return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
+  });
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [expirySort, setExpirySort] = useState<'asc' | 'desc' | null>(null);
   const PAGE_SIZE = 15;
 
   const [selectedRenewMember, setSelectedRenewMember] = useState<Member | null>(null);
+  const [editingRemarkId, setEditingRemarkId] = useState<string | null>(null);
+  const [draftRemark, setDraftRemark] = useState('');
+  const [savingRemarkId, setSavingRemarkId] = useState<string | null>(null);
+
+  const handleSaveFollowup = async (memberId: string, nextIso: string | null) => {
+    try {
+      await membersApi.updateRenewalFollowup(memberId, {
+        followup_at: nextIso,
+        claim: true,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['member-renewals'] });
+      toast.success(nextIso ? 'Follow-up reminder saved' : 'Follow-up reminder cleared');
+    } catch (err) {
+      toast.error('Failed to update follow-up reminder');
+      throw err;
+    }
+  };
+
+  const handleClaimOnCall = async (member: Member) => {
+    if (member.renewal_assigned_to_id) return;
+    try {
+      await membersApi.updateRenewalFollowup(member.id, { claim: true });
+      await queryClient.invalidateQueries({ queryKey: ['member-renewals'] });
+    } catch {
+      // Non-blocking claim
+    }
+  };
+
+  const handleSaveRemark = async (memberId: string) => {
+    setSavingRemarkId(memberId);
+    try {
+      await membersApi.updateRenewalRemark(memberId, draftRemark.trim());
+      setEditingRemarkId(null);
+      await queryClient.invalidateQueries({ queryKey: ['member-renewals'] });
+      toast.success('Remark updated');
+    } catch {
+      toast.error('Failed to save remark');
+    } finally {
+      setSavingRemarkId(null);
+    }
+  };
+
+  const formatDispositionLabel = (disp?: string | null) => {
+    if (!disp) return '';
+    return disp
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
+  const getDispositionBadgeClass = (disp?: string | null) => {
+    switch (disp) {
+      case 'INTERESTED':
+      case 'TRIAL_BOOKED':
+        return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20';
+      case 'NOT_INTERESTED':
+        return 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20';
+      case 'CALLBACK_REQUESTED':
+      case 'FOLLOW_UP_NEEDED':
+        return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20';
+      default:
+        return 'bg-muted text-muted-foreground border-border';
+    }
+  };
 
   // Debounce search
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -75,8 +155,26 @@ export const RenewalsWorkspace: React.FC = () => {
     };
   }, [searchTerm]);
 
-  // Reset page when tab, plan type, or branch changes
+  // Sync page to URL search params so returning from member profile preserves page
   useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (page > 1) {
+      sp.set('page', String(page));
+    } else {
+      sp.delete('page');
+    }
+    const qs = sp.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [page]);
+
+  // Reset page when tab, plan type, or branch changes (skip initial mount to preserve URL page)
+  const isFirstFilterMount = useRef(true);
+  useEffect(() => {
+    if (isFirstFilterMount.current) {
+      isFirstFilterMount.current = false;
+      return;
+    }
     setPage(1);
   }, [activeTab, planType, locationId]);
 
@@ -109,7 +207,27 @@ export const RenewalsWorkspace: React.FC = () => {
     },
   });
 
-  const members = responseData?.results || [];
+  const rawMembers = responseData?.results || [];
+  const members = React.useMemo(() => {
+    let list = rawMembers;
+    if (dateFrom || dateTo) {
+      list = list.filter((m) => {
+        if (!m.expiry_date) return false;
+        const d = m.expiry_date.slice(0, 10);
+        if (dateFrom && d < dateFrom) return false;
+        if (dateTo && d > dateTo) return false;
+        return true;
+      });
+    }
+    if (expirySort) {
+      list = [...list].sort((a, b) => {
+        const ta = a.expiry_date ? new Date(a.expiry_date).getTime() : 0;
+        const tb = b.expiry_date ? new Date(b.expiry_date).getTime() : 0;
+        return expirySort === 'asc' ? ta - tb : tb - ta;
+      });
+    }
+    return list;
+  }, [rawMembers, dateFrom, dateTo, expirySort]);
   const totalCount = responseData?.count || 0;
   const totalPages = responseData?.total_pages || Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
@@ -159,42 +277,42 @@ export const RenewalsWorkspace: React.FC = () => {
       </div>
 
       <div className="max-w-7xl mx-auto w-full px-4 md:px-8 py-6 space-y-6">
-        {/* Tab Filters & Search Bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center bg-muted/50 p-1 rounded-lg border border-border">
-            <button
-              onClick={() => setActiveTab('expiring_soon')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'expiring_soon'
-                  ? 'bg-background text-foreground shadow-sm font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Expiring Soon (30 Days)
-            </button>
-            <button
-              onClick={() => setActiveTab('expired')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'expired'
-                  ? 'bg-background text-foreground shadow-sm font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Already Expired
-            </button>
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                activeTab === 'all'
-                  ? 'bg-background text-foreground shadow-sm font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              All Active Contracts
-            </button>
-          </div>
+        {/* Tab Filters & Filter Toolbar */}
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex items-center bg-muted/50 p-1 rounded-lg border border-border overflow-x-auto">
+              <button
+                onClick={() => setActiveTab('expiring_soon')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                  activeTab === 'expiring_soon'
+                    ? 'bg-background text-foreground shadow-sm font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Expiring Soon (30 Days)
+              </button>
+              <button
+                onClick={() => setActiveTab('expired')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                  activeTab === 'expired'
+                    ? 'bg-background text-foreground shadow-sm font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Already Expired
+              </button>
+              <button
+                onClick={() => setActiveTab('all')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                  activeTab === 'all'
+                    ? 'bg-background text-foreground shadow-sm font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                All Active Contracts
+              </button>
+            </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 sm:justify-end">
             <Select
               value={planType}
               onValueChange={(value) => setPlanType(value as PlanTypeFilter)}
@@ -217,16 +335,84 @@ export const RenewalsWorkspace: React.FC = () => {
                 </SelectItem>
               </SelectContent>
             </Select>
+          </div>
 
-            <div className="relative flex-1 sm:max-w-xs">
+          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+            <div className="relative flex-1 min-w-[240px]">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchTerm}
                 onChange={handleSearchChange}
                 placeholder="Search by name, phone, email, or #..."
-                className="pl-9 h-9 text-xs"
+                className="pl-9 h-9 text-xs w-full"
               />
             </div>
+
+            <div className="flex items-center gap-1.5 bg-card border border-border rounded-lg px-2.5 h-9 shrink-0">
+              <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+              <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                Expiry:
+              </span>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="bg-transparent text-xs text-foreground focus:outline-none w-[112px] cursor-pointer"
+                aria-label="Filter expiry from date"
+              />
+              <span className="text-muted-foreground/60 text-xs">→</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="bg-transparent text-xs text-foreground focus:outline-none w-[112px] cursor-pointer"
+                aria-label="Filter expiry to date"
+              />
+              {(dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
+                  className="ml-0.5 p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                  title="Clear date filter"
+                  aria-label="Clear date filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <Button
+              type="button"
+              variant={expirySort ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() =>
+                setExpirySort((prev) =>
+                  prev === null ? 'asc' : prev === 'asc' ? 'desc' : null,
+                )
+              }
+              className="h-9 px-3 text-xs gap-1.5 shrink-0"
+              title="Sort by contract expiry date"
+            >
+              {expirySort === 'asc' ? (
+                <>
+                  <ArrowUp className="w-3.5 h-3.5 text-primary" />
+                  <span>Date: Ascending</span>
+                </>
+              ) : expirySort === 'desc' ? (
+                <>
+                  <ArrowDown className="w-3.5 h-3.5 text-primary" />
+                  <span>Date: Descending</span>
+                </>
+              ) : (
+                <>
+                  <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span>Sort Date</span>
+                </>
+              )}
+            </Button>
           </div>
         </div>
 
@@ -284,9 +470,31 @@ export const RenewalsWorkspace: React.FC = () => {
                     <th className="py-3 px-4">Member</th>
                     <th className="py-3 px-4">Current Plan</th>
                     <th className="py-3 px-4">Home Branch</th>
-                    <th className="py-3 px-4">Contract Expiry</th>
+                    <th className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpirySort((prev) =>
+                            prev === null ? 'asc' : prev === 'asc' ? 'desc' : null,
+                          )
+                        }
+                        className="inline-flex items-center gap-1 uppercase tracking-wider font-semibold text-[10px] hover:text-foreground transition-colors"
+                        title="Sort by contract expiry date"
+                      >
+                        <span>Contract Expiry</span>
+                        {expirySort === 'asc' ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-primary" />
+                        ) : expirySort === 'desc' ? (
+                          <ArrowDown className="w-3.5 h-3.5 text-primary" />
+                        ) : (
+                          <ArrowUpDown className="w-3.5 h-3.5 opacity-60" />
+                        )}
+                      </button>
+                    </th>
                     <th className="py-3 px-4">Sessions Left</th>
                     <th className="py-3 px-4">Outstanding</th>
+                    <th className="py-3 px-4 min-w-[200px]">Remark</th>
+                    <th className="py-3 px-4 min-w-[170px]">Follow-up</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -303,7 +511,16 @@ export const RenewalsWorkspace: React.FC = () => {
                       <tr
                         key={member.id}
                         className="hover:bg-muted/20 transition-colors group cursor-pointer"
-                        onClick={() => navigate({ to: '/members/client-360', search: { memberId: member.id } as never })}
+                        onClick={() =>
+                          navigate({
+                            to: '/members/client-360',
+                            search: {
+                              memberId: member.id,
+                              from: 'renewals',
+                              returnPage: String(page),
+                            } as never,
+                          })
+                        }
                       >
                         {/* Member identity */}
                         <td className="py-3 px-4">
@@ -402,9 +619,109 @@ export const RenewalsWorkspace: React.FC = () => {
                           )}
                         </td>
 
+                        {/* Remark (Auto-fetched from call disposition + manual edit) */}
+                        <td className="py-3 px-4 max-w-[240px]" onClick={(e) => e.stopPropagation()}>
+                          {editingRemarkId === member.id ? (
+                            <div className="flex items-center gap-1">
+                              <Input
+                                value={draftRemark}
+                                onChange={(e) => setDraftRemark(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleSaveRemark(member.id);
+                                  if (e.key === 'Escape') setEditingRemarkId(null);
+                                }}
+                                placeholder="Add remark..."
+                                className="h-7 text-xs px-2"
+                                autoFocus
+                              />
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 w-7 p-0 text-emerald-600"
+                                disabled={savingRemarkId === member.id}
+                                onClick={() => handleSaveRemark(member.id)}
+                                title="Save remark"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 w-7 p-0 text-muted-foreground"
+                                onClick={() => setEditingRemarkId(null)}
+                                title="Cancel"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-start justify-between gap-1.5 group/remark">
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  {member.latest_call_disposition && (
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[10px] py-0 px-1.5 ${getDispositionBadgeClass(member.latest_call_disposition)}`}
+                                    >
+                                      {formatDispositionLabel(member.latest_call_disposition)}
+                                    </Badge>
+                                  )}
+                                  {(member.call_count ?? 0) > 0 && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[10px] py-0 px-1.5 font-medium"
+                                    >
+                                      {member.call_count} {member.call_count === 1 ? 'call' : 'calls'}
+                                    </Badge>
+                                  )}
+                                </div>
+                                {(member.renewal_remark || member.latest_call_notes) ? (
+                                  <p
+                                    className="text-[11px] text-foreground/90 line-clamp-2"
+                                    title={member.renewal_remark || member.latest_call_notes || ''}
+                                  >
+                                    {member.renewal_remark || member.latest_call_notes}
+                                  </p>
+                                ) : !member.latest_call_disposition ? (
+                                  <span className="text-[11px] text-muted-foreground/60 italic">
+                                    No remark
+                                  </span>
+                                ) : null}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingRemarkId(member.id);
+                                  setDraftRemark(member.renewal_remark || member.latest_call_notes || '');
+                                }}
+                                className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground opacity-0 group-hover/remark:opacity-100 focus:opacity-100 transition-opacity shrink-0"
+                                title="Edit remark"
+                                aria-label="Edit remark"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Follow-up Reminder Date & Owner */}
+                        <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
+                          <FollowupReminderCell
+                            followupAt={member.renewal_followup_at}
+                            ownerName={member.renewal_assigned_to_name}
+                            onSave={(nextIso) => handleSaveFollowup(member.id, nextIso)}
+                          />
+                        </td>
+
                         {/* Actions */}
                         <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-2">
+                            <LeadCallButton
+                              memberId={member.id}
+                              phone={member.phone}
+                              contactName={member.name}
+                              onCallStarted={() => handleClaimOnCall(member)}
+                            />
                             <Button
                               size="sm"
                               variant="default"
