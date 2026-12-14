@@ -62,6 +62,9 @@ export interface Lead {
   campaign_reference?: string | null;
   converted_user_profile?: string | null;
   converted_member?: ConvertedMemberRef | null;
+  /** Lead belongs to a current member (extra-pack enquiry): sell from Client 360, never convert */
+  existing_member?: { member_id: string; member_number?: string | null; full_name: string; active_packages: string[] } | null;
+  existing_member_profile?: string | null;
   action_eligibility?: LeadActionEligibility;
   attributions?: LeadAttribution[];
   latest_attribution?: LeadAttribution | null;

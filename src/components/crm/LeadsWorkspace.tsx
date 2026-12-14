@@ -1573,6 +1573,11 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                                           ? `Subscriber ${lead.last_name}`
                                           : `${lead.first_name} ${lead.last_name}`}
                                     </span>
+                                    {lead.existing_member && !lead.converted_member && (
+                                      <span className="text-[9px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-500/10 px-1 rounded border border-sky-500/30" title={`Already a member${lead.existing_member.active_packages?.length ? ' - has ' + lead.existing_member.active_packages.join(', ') : ''}`}>
+                                        Existing member
+                                      </span>
+                                    )}
                                     {(lead.first_name === 'Subscriber' || lead.current_status === 'SUBSCRIBED') && (
                                       <span className="text-[9px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1 rounded border border-emerald-500/20">
                                         Member
@@ -1949,7 +1954,12 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                                         ? `Subscriber ${lead.last_name}`
                                         : `${lead.first_name} ${lead.last_name}`}
                                   </span>
-                                  {(lead.first_name === 'Subscriber' || lead.current_status === 'SUBSCRIBED') && (
+                                  {lead.existing_member && !lead.converted_member && (
+                                      <span className="text-[9px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-500/10 px-1 rounded border border-sky-500/30" title={`Already a member${lead.existing_member.active_packages?.length ? ' - has ' + lead.existing_member.active_packages.join(', ') : ''}`}>
+                                        Existing member
+                                      </span>
+                                    )}
+                                    {(lead.first_name === 'Subscriber' || lead.current_status === 'SUBSCRIBED') && (
                                     <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
                                       Member
                                     </span>
@@ -2148,6 +2158,22 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
 
                               return (
                                 <div className="inline-flex items-center justify-end gap-1.5">
+                                  {!isConverted && lead.existing_member && (
+                                    <Button
+                                      size="sm"
+                                      onClick={() =>
+                                        router.navigate({
+                                          to: '/members/client-360',
+                                          search: { memberId: lead.existing_member!.member_id, action: 'PURCHASE_PACKAGE' } as any,
+                                        })
+                                      }
+                                      className="h-7 px-2.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white shadow-2xs gap-1 cursor-pointer"
+                                      title="Already a member - sell the extra pack on their member profile"
+                                    >
+                                      <UserCheck className="w-3.5 h-3.5" />
+                                      <span>Sell Extra Pack</span>
+                                    </Button>
+                                  )}
                                   {!isConverted && (
                                     <Button
                                       variant="outline"
@@ -2292,7 +2318,12 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                                   ? `Subscriber ${lead.last_name}`
                                   : `${lead.first_name} ${lead.last_name}`}
                             </span>
-                            {(lead.first_name === 'Subscriber' || lead.current_status === 'SUBSCRIBED') && (
+                            {lead.existing_member && !lead.converted_member && (
+                                      <span className="text-[9px] font-semibold text-sky-700 dark:text-sky-300 bg-sky-500/10 px-1 rounded border border-sky-500/30" title={`Already a member${lead.existing_member.active_packages?.length ? ' - has ' + lead.existing_member.active_packages.join(', ') : ''}`}>
+                                        Existing member
+                                      </span>
+                                    )}
+                                    {(lead.first_name === 'Subscriber' || lead.current_status === 'SUBSCRIBED') && (
                               <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
                                 Member
                               </span>

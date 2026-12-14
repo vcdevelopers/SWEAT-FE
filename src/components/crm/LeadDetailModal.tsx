@@ -509,6 +509,10 @@ export function LeadDetailModal({
     if (targetStatus === currentLead.current_status) return;
 
     if (targetStatus === 'CONVERTED') {
+      if (currentLead.existing_member) {
+        toast.info(`${currentLead.existing_member.full_name} is already a member. Sell the extra pack on their member profile.`);
+        return;
+      }
       if (canConvert) {
         setConversionWizardOpen(true);
       } else {
@@ -1078,6 +1082,12 @@ export function LeadDetailModal({
                 <Badge variant="outline" className={`text-[11px] sm:text-xs px-2 sm:px-2.5 py-0.5 font-medium ${statusConf.color}`}>
                   {statusConf.label}
                 </Badge>
+                {currentLead.existing_member && !currentLead.converted_member && (
+                  <Badge variant="outline" className="text-[11px] sm:text-xs px-2 py-0.5 font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30">
+                    Existing member {currentLead.existing_member.member_number ? `· ${currentLead.existing_member.member_number}` : ''}
+                    {currentLead.existing_member.active_packages?.length ? ` · has ${currentLead.existing_member.active_packages.join(', ')}` : ''}
+                  </Badge>
+                )}
                 {/* RESPONSE SLA BADGE */}
                 {currentLead.sla_details?.response_sla?.status === 'MET' && (
                   <Badge variant="outline" className="text-[11px] sm:text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/30 gap-1 font-medium">
@@ -1118,7 +1128,38 @@ export function LeadDetailModal({
 
               return (
                 <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-                  {isActiveProspect && canConvert && (
+                  {isActiveProspect && currentLead.existing_member && (
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          onOpenChange(false);
+                          navigate({
+                            to: '/members/client-360',
+                            search: { memberId: currentLead.existing_member!.member_id, action: 'PURCHASE_PACKAGE' } as any,
+                          });
+                        }}
+                        className="h-8 px-3.5 text-xs gap-1.5 font-semibold bg-sky-600 hover:bg-sky-700 text-white border-0 shadow-sm cursor-pointer"
+                        title="Already a member - add the extra pack on their member profile"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                        Sell Extra Pack
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          onOpenChange(false);
+                          navigate({ to: '/members/client-360', search: { memberId: currentLead.existing_member!.member_id } as any });
+                        }}
+                        className="h-8 px-3 text-xs gap-1.5 font-medium cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Member Profile
+                      </Button>
+                    </div>
+                  )}
+                  {isActiveProspect && canConvert && !currentLead.existing_member && (
                     <Button
                       size="sm"
                       onClick={() => setConversionWizardOpen(true)}
