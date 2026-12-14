@@ -2573,6 +2573,19 @@ const MemberMembershipsSection: React.FC<{
                         </div>
                       </div>
 
+                      {/* Elite / credit-based plans: show credits instead of sessions */}
+                      {plan.is_credit_based ? (
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
+                        <div>
+                          <span className="font-semibold text-foreground">Credits Used:</span>{' '}
+                          <span className="text-muted-foreground">{Number(plan.credits_used ?? 0).toLocaleString()}/{Number(plan.credits_total ?? 0).toLocaleString()}</span>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-foreground">Credits Left:</span>{' '}
+                          <span className="text-muted-foreground">{Number(plan.credits_left ?? 0).toLocaleString()}</span>
+                        </div>
+                      </div>
+                      ) : (<>
                       {/* Line 4: Sessions Used & Left */}
                       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
                         <div>
@@ -2596,6 +2609,7 @@ const MemberMembershipsSection: React.FC<{
                           <span className="text-muted-foreground">{passLeft}</span>
                         </div>
                       </div>
+                      </>)}
                     </div>
 
                     {/* Action Buttons Column — each targets THIS plan (works on active, upcoming & expired) */}
