@@ -47,6 +47,7 @@ import {
   RotateCcw,
   BarChart3,
   ArrowRightLeft,
+  CalendarCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AttentionQueueView } from './AttentionQueueView';
@@ -289,9 +290,10 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
   const [slaFilter, setSlaFilter] = React.useState<string>('ALL');
   const [branchFilter, setBranchFilter] = React.useState<string>('ALL');
   const [scopeFilter, setScopeFilter] = React.useState<'ALL' | 'MY_LEADS' | 'MY_TEAM' | 'MY_DAY' | 'UNASSIGNED'>(
-    isSupervisor ? 'ALL' : 'MY_LEADS'
+    // Reps open on My Day (their call list for today); managers open on all leads.
+    isSupervisor ? 'ALL' : 'MY_DAY'
   );
-  const [myDayBucket, setMyDayBucket] = React.useState<'ALL' | 'NEW' | 'DUE_TODAY' | 'OVERDUE'>('ALL');
+  const [myDayBucket, setMyDayBucket] = React.useState<'ALL' | 'NOT_CONTACTED' | 'DUE_TODAY' | 'OVERDUE' | 'TRIALS'>('ALL');
   const [datePreset, setDatePreset] = React.useState<string>('ALL');
   const [customDateFrom, setCustomDateFrom] = React.useState<string>('');
   const [customDateTo, setCustomDateTo] = React.useState<string>('');
@@ -405,8 +407,10 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
       } else if (scopeFilter === 'UNASSIGNED') {
         p.unassigned = true;
       }
-      if (effectiveDateFrom) p.date_from = effectiveDateFrom;
-      if (effectiveDateTo) p.date_to = effectiveDateTo;
+      if (scopeFilter !== 'MY_DAY') {
+        if (effectiveDateFrom) p.date_from = effectiveDateFrom;
+        if (effectiveDateTo) p.date_to = effectiveDateTo;
+      }
       return crmApi.getLeadsPaginated(p);
     },
     enabled: canView && viewMode !== 'ATTENTION',
@@ -473,6 +477,16 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
 
   // Deep-link from notification or URL (?lead_id=...)
   const routerLocation = useLocation();
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const scope = sp.get('scope') || (routerLocation.search as any)?.scope;
+    const bucket = (sp.get('bucket') || (routerLocation.search as any)?.bucket || '').toUpperCase();
+    if (scope === 'MY_DAY') {
+      setScopeFilter('MY_DAY');
+      if (['ALL', 'NOT_CONTACTED', 'DUE_TODAY', 'OVERDUE', 'TRIALS'].includes(bucket)) setMyDayBucket(bucket as any);
+    }
+  }, [routerLocation.search]);
   const deepLinkLeadId = React.useMemo(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -553,8 +567,10 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
       } else if (scopeFilter === 'UNASSIGNED') {
         p.unassigned = true;
       }
-      if (effectiveDateFrom) p.date_from = effectiveDateFrom;
-      if (effectiveDateTo) p.date_to = effectiveDateTo;
+      if (scopeFilter !== 'MY_DAY') {
+        if (effectiveDateFrom) p.date_from = effectiveDateFrom;
+        if (effectiveDateTo) p.date_to = effectiveDateTo;
+      }
       return crmApi.getLeadSummaryMetrics(p);
     },
     enabled: canView,
@@ -732,8 +748,10 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
       if (campaignFilter.trim()) params.campaign = campaignFilter.trim();
       if (slaFilter && slaFilter !== 'ALL') params.sla_status = slaFilter;
       if (branchFilter && branchFilter !== 'ALL') params.branch_id = branchFilter;
-      if (effectiveDateFrom) params.date_from = effectiveDateFrom;
-      if (effectiveDateTo) params.date_to = effectiveDateTo;
+      if (scopeFilter !== 'MY_DAY') {
+        if (effectiveDateFrom) params.date_from = effectiveDateFrom;
+        if (effectiveDateTo) params.date_to = effectiveDateTo;
+      }
       if (scopeFilter === 'MY_DAY') {
         params.my_day = 'true';
         if (myDayBucket !== 'ALL') params.my_day_bucket = myDayBucket;
@@ -1443,19 +1461,20 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
                     : 'border-border/80 bg-background/60 text-muted-foreground hover:text-foreground'
                 }`}
               >
-                All Priority ({(summaryMetrics as any)?.my_day?.total ?? 0})
+                All ({(summaryMetrics as any)?.my_day?.total ?? 0})
               </button>
               <button
                 type="button"
-                onClick={() => setMyDayBucket('NEW')}
+                onClick={() => setMyDayBucket('NOT_CONTACTED')}
+                title="Enquired in the last 30 days and nobody has called or messaged them yet"
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all cursor-pointer ${
-                  myDayBucket === 'NEW'
+                  myDayBucket === 'NOT_CONTACTED'
                     ? 'bg-blue-600 text-white border-blue-600 font-bold shadow-xs'
                     : 'border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10'
                 }`}
               >
                 <Sparkles className="size-3" />
-                New Uncontacted ({(summaryMetrics as any)?.my_day?.new_leads ?? 0})
+                Not Contacted ({(summaryMetrics as any)?.my_day?.not_contacted ?? (summaryMetrics as any)?.my_day?.new_leads ?? 0})
               </button>
               <button
                 type="button"
@@ -1480,6 +1499,19 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
               >
                 <AlertTriangle className="size-3" />
                 Overdue / Missed ({(summaryMetrics as any)?.my_day?.overdue ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMyDayBucket('TRIALS')}
+                title="Trials today, and past trials still not marked attended or no-show"
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all cursor-pointer ${
+                  myDayBucket === 'TRIALS'
+                    ? 'bg-violet-600 text-white border-violet-600 font-bold shadow-xs'
+                    : 'border-violet-500/30 text-violet-600 dark:text-violet-400 hover:bg-violet-500/10'
+                }`}
+              >
+                <CalendarCheck className="size-3" />
+                Trials ({(summaryMetrics as any)?.my_day?.trials ?? 0})
               </button>
             </div>
           </div>

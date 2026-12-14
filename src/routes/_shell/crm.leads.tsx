@@ -5,6 +5,8 @@ type LeadsSearch = {
   lead_id?: string;
   search?: string;
   status?: string;
+  scope?: string;
+  bucket?: string;
 };
 
 export const Route = createFileRoute("/_shell/crm/leads")({
@@ -12,6 +14,8 @@ export const Route = createFileRoute("/_shell/crm/leads")({
     lead_id: typeof search.lead_id === 'string' ? search.lead_id : undefined,
     search: typeof search.search === 'string' ? search.search : undefined,
     status: typeof search.status === 'string' ? search.status : undefined,
+    scope: typeof search['scope'] === 'string' ? (search['scope'] as string) : undefined,
+    bucket: typeof search['bucket'] === 'string' ? (search['bucket'] as string) : undefined,
   }),
   head: () => ({
     meta: [
