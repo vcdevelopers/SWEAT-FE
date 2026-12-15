@@ -2468,7 +2468,7 @@ export const AdjustEntitlementModal: React.FC<{
   activeContracts?: any[];
 }> = ({ isOpen, onClose, member, activeContracts = [] }) => {
   const queryClient = useQueryClient();
-  const [entitlementType, setEntitlementType] = useState<'HOME_BRANCH_SESSION' | 'CROSS_BRANCH_SESSION' | 'PERSONAL_TRAINING_SESSION' | 'ASSESSMENT'>('HOME_BRANCH_SESSION');
+  const [entitlementType, setEntitlementType] = useState<'HOME_BRANCH_SESSION' | 'CROSS_BRANCH_SESSION' | 'PERSONAL_TRAINING_SESSION' | 'ASSESSMENT' | 'CREDIT_WALLET'>('HOME_BRANCH_SESSION');
   const [adjustTarget, setAdjustTarget] = useState<'ALLOWANCE' | 'CONSUMPTION'>('ALLOWANCE');
   const [direction, setDirection] = useState<'ADD' | 'DEDUCT'>('ADD');
   const [quantity, setQuantity] = useState(1);
@@ -2510,8 +2510,24 @@ export const AdjustEntitlementModal: React.FC<{
     return contracts.find((c: any) => (c.membership_id || c.id) === selectedContractId) || contracts[0];
   }, [contracts, selectedContractId]);
 
-  // Current session baseline based on selected active contract
+  // Credit-based (Elite) plans spend credits, not sessions — adjust the credit wallet instead.
+  const isCreditPlan = useMemo(() => Boolean(selectedContract?.is_credit_based), [selectedContract]);
+  const unitLabel = isCreditPlan ? 'Credits' : 'Sessions';
+
+  // Keep the target pool consistent with the selected plan type.
+  useEffect(() => {
+    if (isCreditPlan) {
+      setEntitlementType('CREDIT_WALLET');
+    } else if (entitlementType === 'CREDIT_WALLET') {
+      setEntitlementType('HOME_BRANCH_SESSION');
+    }
+  }, [isCreditPlan]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Current balance baseline based on selected active contract
   const currentBase = useMemo(() => {
+    if (entitlementType === 'CREDIT_WALLET') {
+      return Number(selectedContract?.credits_left ?? selectedContract?.credits_remaining ?? 0);
+    }
     if (entitlementType === 'CROSS_BRANCH_SESSION') {
       return getContractRemainingPassport(selectedContract, member);
     }
@@ -2532,8 +2548,12 @@ export const AdjustEntitlementModal: React.FC<{
 
   // Total / Used figures for the preview (when the contract provides them)
   const isPassportPool = entitlementType === 'CROSS_BRANCH_SESSION';
-  const rawTotal = isPassportPool ? selectedContract?.passport_sessions_total : selectedContract?.sessions_total;
-  const rawUsed = isPassportPool ? selectedContract?.passport_sessions_used : selectedContract?.sessions_used;
+  const rawTotal = isCreditPlan
+    ? selectedContract?.credits_total
+    : (isPassportPool ? selectedContract?.passport_sessions_total : selectedContract?.sessions_total);
+  const rawUsed = isCreditPlan
+    ? (selectedContract?.credits_used ?? selectedContract?.credits_consumed)
+    : (isPassportPool ? selectedContract?.passport_sessions_used : selectedContract?.sessions_used);
   const hasTotals = rawTotal != null && rawUsed != null && !isNaN(Number(rawTotal)) && !isNaN(Number(rawUsed));
   const curTotal = Number(rawTotal || 0);
   const curUsed = Number(rawUsed || 0);
@@ -2551,7 +2571,7 @@ export const AdjustEntitlementModal: React.FC<{
         units_delta: effectiveDelta,
         adjust_target: adjustTarget,
         reason_code: reasonCode,
-        reason_text: `[${adjustTarget === 'ALLOWANCE' ? 'Package Total' : 'Used Sessions'}] ${reasonText.trim()}`,
+        reason_text: `[${adjustTarget === 'ALLOWANCE' ? 'Package Total' : ('Used ' + unitLabel)}] ${reasonText.trim()}`,
         idempotency_key: idempotencyKey,
       });
     },
@@ -2616,7 +2636,9 @@ export const AdjustEntitlementModal: React.FC<{
                   </div>
                 </div>
                 <Badge variant="outline" className="text-[11px] font-medium">
-                  {getContractRemainingSessions(contracts[0], member)} Sessions Left
+                  {isCreditPlan
+                    ? `${Number(contracts[0].credits_left ?? contracts[0].credits_remaining ?? 0).toLocaleString()} Credits Left`
+                    : `${getContractRemainingSessions(contracts[0], member)} Sessions Left`}
                 </Badge>
               </div>
             </div>
@@ -2624,7 +2646,19 @@ export const AdjustEntitlementModal: React.FC<{
 
           {/* 1. Target Entitlement Pool */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Session Pool / Category</Label>
+            <Label className="text-xs font-semibold">{isCreditPlan ? 'Credit Wallet' : 'Session Pool / Category'}</Label>
+            {isCreditPlan ? (
+              <div
+                className="p-2.5 rounded-lg border text-left text-xs border-primary bg-primary/10 text-primary font-bold"
+              >
+                <div className="font-semibold flex items-center gap-1">
+                  <CreditCard className="w-3 h-3" /> Credits
+                </div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">
+                  Current: {Number(selectedContract?.credits_left ?? selectedContract?.credits_remaining ?? 0).toLocaleString()} available (this plan uses credits, not sessions)
+                </div>
+              </div>
+            ) : (
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -2658,6 +2692,7 @@ export const AdjustEntitlementModal: React.FC<{
                 </div>
               </button>
             </div>
+            )}
           </div>
 
           {/* 2. Adjustment Target: Allowance vs Consumption */}
@@ -2705,7 +2740,7 @@ export const AdjustEntitlementModal: React.FC<{
           <div className="p-3 bg-muted/40 rounded-xl border border-border/70 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold">
-                {adjustTarget === 'ALLOWANCE' ? 'Package Total' : 'Used Sessions'}
+                {adjustTarget === 'ALLOWANCE' ? 'Package Total' : ('Used ' + unitLabel)}
               </span>
               <div className="flex items-center gap-1 bg-background p-0.5 rounded-lg border border-border text-xs">
                 <button
