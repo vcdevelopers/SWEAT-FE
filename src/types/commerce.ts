@@ -84,6 +84,7 @@ export interface PaymentTransaction {
   status: PaymentStatus;
   paid_at?: string;
   recorded_by_name?: string;
+  recorded_by_role?: string;
   approved_by_name?: string;
   approval_status?: string;
   metadata?: Record<string, any>;

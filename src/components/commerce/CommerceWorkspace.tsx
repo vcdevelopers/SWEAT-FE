@@ -811,7 +811,7 @@ export const CommerceWorkspace: React.FC<CommerceWorkspaceProps> = ({ initialTab
                                   </span>
                                 </td>
                                 <td className="px-4 py-3 text-muted-foreground">
-                                  {t.recorded_by_name || 'Staff'}
+                                  {t.recorded_by_name ? `${t.recorded_by_name}${t.recorded_by_role ? ` (${t.recorded_by_role})` : ''}` : 'Staff'}
                                 </td>
                                 <td className="px-4 py-3 text-muted-foreground font-mono text-[11px]">
                                   {new Date(t.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -938,7 +938,7 @@ export const CommerceWorkspace: React.FC<CommerceWorkspaceProps> = ({ initialTab
                           </div>
                           <div>
                             <span className="text-muted-foreground block">Recorded By</span>
-                            <span className="font-medium text-foreground">{txn.recorded_by_name || 'Staff'}</span>
+                            <span className="font-medium text-foreground">{txn.recorded_by_name ? `${txn.recorded_by_name}${txn.recorded_by_role ? ` (${txn.recorded_by_role})` : ''}` : 'Staff'}</span>
                           </div>
                           <div>
                             <span className="text-muted-foreground block">Approved By</span>
