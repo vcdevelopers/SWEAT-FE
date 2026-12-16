@@ -696,6 +696,8 @@ export function FollowUpsWorkspace() {
                             leadId={task.lead}
                             phone={task.lead_phone}
                             contactName={task.lead_name || 'Prospect'}
+                            assignedUserId={task.assigned_to_user}
+                            assignedUserName={task.assigned_to_name}
                           />
                           <Button
                             variant="outline"

@@ -56,6 +56,7 @@ import { ConversionWizard } from './ConversionWizard';
 import { BookTrialModal } from './BookTrialModal';
 import { CallRecordingPlayer } from './CallRecordingPlayer';
 import { useWebRTCPhone } from '@/components/crm/telephony';
+import { SharedPoolCallDialog } from '@/components/crm/telephony/SharedPoolCallDialog';
 import type {
   Lead,
   LeadStatus,
@@ -255,8 +256,53 @@ export function LeadDetailModal({
   const [activeCallSession, setActiveCallSession] = React.useState<InitiateLeadCallResponse | null>(null);
   const { isRegistered: isWebPhoneReady, makeCall: makeWebPhoneCall, callState: webPhoneCallState, activeCall: webPhoneActiveCall } = useWebRTCPhone();
 
+  // Shared lead pool: a non-manager calling a lead owned by another rep gets a prompt to take the
+  // lead over or call on the owner's behalf (both logged server-side).
+  const [sharedPoolPromptOpen, setSharedPoolPromptOpen] = React.useState(false);
+  const isManagerUser = React.useMemo(() => {
+    if (!currentUser) return false;
+    if (currentUser.isSuperAdmin) return true;
+    const codes = (currentUser.roles || []).map((r) => (r.code || '').toUpperCase());
+    if (currentUser.role) codes.push(currentUser.role.toUpperCase());
+    return codes.some((c) => ['ORG_ADMIN', 'SUPER_ADMIN', 'TENANT_ADMIN', 'BRANCH_MANAGER', 'SALES_MANAGER'].includes(c));
+  }, [currentUser]);
+
+  const doSharedPoolCall = async (mode: 'claim' | 'on_behalf') => {
+    if (!currentLead) return;
+    const fullName = [currentLead.first_name, currentLead.last_name].filter(Boolean).join(' ') || 'Prospect';
+    const ownerName = currentLead.assigned_sales_name || 'the owner';
+    setSharedPoolPromptOpen(false);
+    try {
+      const res = await crmApi.clickToCall({
+        lead_id: currentLead.id,
+        ...(mode === 'claim' ? { claim: true } : { on_behalf: true }),
+      });
+      if (mode === 'claim') {
+        toast.success(`Lead transferred to you — calling ${fullName}`, {
+          description: res.message || 'The lead is now assigned to you.',
+        });
+        queryClient.invalidateQueries({ queryKey: ['leads'] });
+        queryClient.invalidateQueries({ queryKey: ['lead-detail', currentLead.id] });
+      } else {
+        toast.success(`Calling ${fullName} for ${ownerName}`, {
+          description: 'The lead stays assigned to them. This call is logged.',
+        });
+      }
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.error || err?.response?.data?.detail || err?.message || 'Failed to initiate call via Vobiz.'
+      );
+    }
+  };
+
   const handleDirectCall = async () => {
     if (!currentLead) return;
+    // Owned by another active rep (and I'm not a manager) -> prompt before dialing. Must gate here
+    // because the WebPhone fast-path below bypasses the server-side ownership logging.
+    if (!isManagerUser && leadOwnedByOther) {
+      setSharedPoolPromptOpen(true);
+      return;
+    }
     const targetPhone = (currentLead.phone_normalized || currentLead.phone || '').trim();
     const fullName = [currentLead.first_name, currentLead.last_name].filter(Boolean).join(' ') || 'Prospect';
     const masked = isMaskedPhone(targetPhone);
@@ -317,6 +363,17 @@ export function LeadDetailModal({
   });
 
   const currentLead = freshLead || lead;
+
+  // Shared lead pool: is this lead owned by a different rep than the current user?
+  const leadOwnedByOther = React.useMemo(() => {
+    if (!currentLead?.assigned_sales_user || !currentUser) return false;
+    const mine =
+      (currentUser.userId && currentLead.assigned_sales_user === currentUser.userId) ||
+      ((currentUser as any).id && currentLead.assigned_sales_user === (currentUser as any).id) ||
+      (currentUser.fullName && currentLead.assigned_sales_name &&
+        currentUser.fullName.trim().toLowerCase() === currentLead.assigned_sales_name.trim().toLowerCase());
+    return !mine;
+  }, [currentLead, currentUser]);
 
   // Metadata queries for editing
   const { data: metadata } = useQuery({
@@ -1015,6 +1072,7 @@ export function LeadDetailModal({
   const stageAgeFormatted = formatDuration(stageAgeSeconds);
 
   return (
+    <>
     <Dialog
       open={open}
       modal={!conversionWizardOpen}
@@ -4688,5 +4746,20 @@ export function LeadDetailModal({
         </Dialog>
       )}
     </Dialog>
+
+    {/* Shared lead pool: transfer-to-me / call-on-behalf prompt */}
+    <SharedPoolCallDialog
+      open={sharedPoolPromptOpen}
+      onOpenChange={setSharedPoolPromptOpen}
+      ownerName={currentLead?.assigned_sales_name}
+      contactName={
+        currentLead
+          ? [currentLead.first_name, currentLead.last_name].filter(Boolean).join(' ') || 'This lead'
+          : 'This lead'
+      }
+      onClaim={() => doSharedPoolCall('claim')}
+      onOnBehalf={() => doSharedPoolCall('on_behalf')}
+    />
+    </>
   );
 }

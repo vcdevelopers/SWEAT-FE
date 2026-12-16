@@ -1372,13 +1372,22 @@ export const crmApi = {
 
   // ── Telephony & Vobiz Sales Calling ──────────────────────────────────────────
   clickToCall: async (
-    target: { lead_id?: string | null; member_id?: string | null; session_id?: string | null }
+    target: {
+      lead_id?: string | null;
+      member_id?: string | null;
+      session_id?: string | null;
+      // Shared-pool: when a non-owner calls another rep's lead, exactly one of these is set.
+      claim?: boolean;      // take the lead over (reassign to me), then call
+      on_behalf?: boolean;  // call for the current owner; the lead stays theirs
+    }
   ): Promise<{
     call_session_id: string;
     status: string;
     message: string;
     agent_sip: string;
     masked_phone: string;
+    lead_transferred?: boolean;
+    called_on_behalf_of?: string | null;
   }> => {
     if ([target.lead_id, target.member_id, target.session_id].some(isMaskedPhone)) {
       throw new Error('A masked phone cannot be used as a call target; pass the lead, member, or call-session ID.');
@@ -1389,6 +1398,8 @@ export const crmApi = {
       message: string;
       agent_sip: string;
       masked_phone: string;
+      lead_transferred?: boolean;
+      called_on_behalf_of?: string | null;
     }>('/tenant/crm/telephony/click-to-call/', target);
     return res.data;
   },

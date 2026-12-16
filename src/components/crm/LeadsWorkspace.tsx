@@ -56,6 +56,7 @@ import { LeadTransferModal } from './settings/LeadTransferModal';
 
 import { crmApi } from '@/api/endpoints/crmApi';
 import { useWebRTCPhone } from '@/components/crm/telephony';
+import { SharedPoolCallDialog } from '@/components/crm/telephony/SharedPoolCallDialog';
 import type { Lead, LeadStatus } from '@/types/crm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -691,10 +692,66 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
     }
   };
 
+  // Shared lead pool: a non-manager calling a lead owned by another rep gets a prompt to either
+  // take the lead over or call on the owner's behalf. Both route through the server so the
+  // transfer / on-behalf action is logged.
+  const myUserIds = React.useMemo(
+    () => [user?.userId, user?.id].filter(Boolean).map((v) => String(v)),
+    [user]
+  );
+  const leadOwnedByOther = React.useCallback(
+    (lead: Lead) =>
+      Boolean(
+        lead?.assigned_sales_user &&
+          myUserIds.length > 0 &&
+          !myUserIds.includes(String(lead.assigned_sales_user))
+      ),
+    [myUserIds]
+  );
+  const [sharedPoolLead, setSharedPoolLead] = React.useState<Lead | null>(null);
+
+  const doSharedPoolCall = async (lead: Lead, mode: 'claim' | 'on_behalf') => {
+    const fullName = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || 'Prospect';
+    const ownerName = lead.assigned_sales_name || 'the owner';
+    setSharedPoolLead(null);
+    try {
+      setCallingLeadId(lead.id);
+      const res = await crmApi.clickToCall({
+        lead_id: lead.id,
+        ...(mode === 'claim' ? { claim: true } : { on_behalf: true }),
+      });
+      if (mode === 'claim') {
+        toast.success(`Lead transferred to you — calling ${fullName}`, {
+          description: res.message || 'The lead is now assigned to you.',
+        });
+        queryClient.invalidateQueries({ queryKey: ['crm', 'leads'] });
+      } else {
+        toast.success(`Calling ${fullName} for ${ownerName}`, {
+          description: 'The lead stays assigned to them. This call is logged.',
+        });
+      }
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.error ||
+          err?.response?.data?.detail ||
+          err?.message ||
+          'Failed to initiate call via Vobiz.'
+      );
+    } finally {
+      setCallingLeadId(null);
+    }
+  };
+
   const handleQuickCall = async (lead: Lead) => {
     const phoneToCall = lead.phone_normalized || lead.phone;
     if (!phoneToCall) {
       toast.error('No phone number available for this lead.');
+      return;
+    }
+    // Owned by another active rep (and I'm not a manager) -> show the transfer / on-behalf prompt
+    // before dialing (must happen here because the WebPhone fast-path below bypasses the server).
+    if (!isSupervisor && leadOwnedByOther(lead)) {
+      setSharedPoolLead(lead);
       return;
     }
     const fullName = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || 'Prospect';
@@ -2907,6 +2964,22 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
           setTransferSourceUserId(undefined);
           refetch();
         }}
+      />
+
+      {/* Shared lead pool: transfer-to-me / call-on-behalf prompt */}
+      <SharedPoolCallDialog
+        open={Boolean(sharedPoolLead)}
+        onOpenChange={(open) => {
+          if (!open) setSharedPoolLead(null);
+        }}
+        ownerName={sharedPoolLead?.assigned_sales_name}
+        contactName={
+          sharedPoolLead
+            ? [sharedPoolLead.first_name, sharedPoolLead.last_name].filter(Boolean).join(' ') || 'This lead'
+            : 'This lead'
+        }
+        onClaim={() => sharedPoolLead && doSharedPoolCall(sharedPoolLead, 'claim')}
+        onOnBehalf={() => sharedPoolLead && doSharedPoolCall(sharedPoolLead, 'on_behalf')}
       />
     </div>
   );
