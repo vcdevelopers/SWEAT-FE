@@ -612,6 +612,8 @@ export interface TrialBooking {
   timezone?: string;
   trial_type?: string;
   booking_source?: string;
+  created_by_user?: string | null;
+  booked_by_name?: string | null;
   assigned_trainer_profile?: string | null;
   trainer_name?: string | null;
   trainer?: string | null;
