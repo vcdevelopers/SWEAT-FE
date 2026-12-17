@@ -80,6 +80,8 @@ import { BookTrialModal } from './BookTrialModal';
 import { LeadDetailModal } from './LeadDetailModal';
 import { LeadCallButton } from './telephony';
 import { formatDisplayPhone } from '@/lib/phonePrivacy';
+import { TrialBookerCell } from './trials/TrialBookerCell';
+import { getTrialBookerLabel } from './trials/trialFormatters';
 
 export function TrialManagementWorkspace() {
   const queryClient = useQueryClient();
@@ -97,7 +99,7 @@ export function TrialManagementWorkspace() {
   const [pageSize, setPageSize] = React.useState<number>(20);
 
   // Sorting State: Default to current date / newest first (Descending)
-  type TrialSortField = 'date' | 'lead' | 'branch' | 'status' | 'confirmation';
+  type TrialSortField = 'date' | 'lead' | 'branch' | 'booker' | 'status' | 'confirmation';
   type SortDirection = 'asc' | 'desc';
   const [sortField, setSortField] = React.useState<TrialSortField>('date');
   const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
@@ -282,6 +284,12 @@ export function TrialManagementWorkspace() {
           const bA = (a.branch_name || '').toLowerCase();
           const bB = (b.branch_name || '').toLowerCase();
           cmp = bA.localeCompare(bB);
+          break;
+        }
+        case 'booker': {
+          const eA = getTrialBookerLabel(a).toLowerCase();
+          const eB = getTrialBookerLabel(b).toLowerCase();
+          cmp = eA.localeCompare(eB);
           break;
         }
         case 'status': {
@@ -800,6 +808,24 @@ export function TrialManagementWorkspace() {
                         )}
                       </div>
                     </th>
+                    <th
+                      onClick={() => handleSort('booker')}
+                      className="px-4 py-3 cursor-pointer select-none hover:text-foreground transition-colors group/col"
+                      title="Click to sort by Booked By"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>Booked By</span>
+                        {sortField === 'booker' ? (
+                          sortDirection === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-primary shrink-0" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="w-3.5 h-3.5 opacity-30 group-hover/col:opacity-80 transition-opacity shrink-0" />
+                        )}
+                      </div>
+                    </th>
                     <th 
                       onClick={() => handleSort('status')}
                       className="px-4 py-3 cursor-pointer select-none hover:text-foreground transition-colors group/col"
@@ -917,6 +943,9 @@ export function TrialManagementWorkspace() {
                             {trial.trainer_name || 'Unassigned'}
                           </div>
                         </td>
+
+                        {/* Booked By */}
+                        <TrialBookerCell trial={trial} />
 
                         {/* Lifecycle Status */}
                         <td className="px-4 py-3">
@@ -1119,6 +1148,7 @@ export function TrialManagementWorkspace() {
                         <span>Trainer: {trial.trainer_name}</span>
                       </div>
                     )}
+                    <TrialBookerCell trial={trial} compact />
                   </div>
 
                   <div className="flex items-center justify-between pt-1">
