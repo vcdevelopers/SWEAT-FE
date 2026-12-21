@@ -1123,28 +1123,28 @@ export function LeadsWorkspace({ initialViewMode = 'LIST' }: LeadsWorkspaceProps
               >
                 My Leads
               </button>
-              {Boolean(isOrgAdmin || (summaryMetrics as any)?.team?.has_team) && (
-                <button
-                  type="button"
-                  onClick={() => setScopeFilter('MY_TEAM')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                    scopeFilter === 'MY_TEAM'
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  title="Team Leader Scoped View: Leads assigned to your direct team members"
-                >
-                  <Users className="size-3.5" />
-                  <span>My Team</span>
-                  {(summaryMetrics as any)?.team?.team_members_count > 1 && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      scopeFilter === 'MY_TEAM' ? 'bg-white/20 text-white' : 'bg-muted text-foreground'
-                    }`}>
-                      {(summaryMetrics as any).team.team_members_count}
-                    </span>
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setScopeFilter('MY_TEAM')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                  scopeFilter === 'MY_TEAM'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                title={isSupervisor
+                  ? 'Team Leader Scoped View: Leads assigned to your direct team members'
+                  : "Your branch team's leads. Calling a colleague's lead prompts transfer or call on their behalf."}
+              >
+                <Users className="size-3.5" />
+                <span>My Team</span>
+                {(summaryMetrics as any)?.team?.team_members_count > 1 && (
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                    scopeFilter === 'MY_TEAM' ? 'bg-white/20 text-white' : 'bg-muted text-foreground'
+                  }`}>
+                    {(summaryMetrics as any).team.team_members_count}
+                  </span>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => {
