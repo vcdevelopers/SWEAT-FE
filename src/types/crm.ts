@@ -614,6 +614,14 @@ export interface TrialBooking {
   booking_source?: string;
   created_by_user?: string | null;
   booked_by_name?: string | null;
+  booking_through?: string | null;
+  attendance_status?: 'ATTENDED' | 'NO_SHOW' | 'CANCELLED' | null;
+  conversion_status?: 'CONVERTED' | 'DROPPED' | null;
+  converted_package_name?: string | null;
+  converted_sessions?: string | null;
+  converted_amount_paid?: string | null;
+  converted_package_display?: string | null;
+  payment_mode?: string | null;
   assigned_trainer_profile?: string | null;
   trainer_name?: string | null;
   trainer?: string | null;
