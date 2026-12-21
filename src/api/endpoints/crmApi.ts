@@ -210,6 +210,9 @@ export interface GetLeadsParams {
   assigned_sales_user_id?: string;
   assigned_to_me?: boolean;
   unassigned?: boolean;
+  my_day?: boolean;
+  my_day_bucket?: string;
+  my_team?: boolean;
   date_from?: string;
   date_to?: string;
   ordering?: string;
@@ -225,6 +228,15 @@ export const crmApi = {
     }
     if (params?.unassigned) {
       query.append('unassigned', 'true');
+    }
+    if (params?.my_day) {
+      query.append('my_day', 'true');
+      if (params.my_day_bucket && params.my_day_bucket !== 'ALL') {
+        query.append('my_day_bucket', params.my_day_bucket);
+      }
+    }
+    if (params?.my_team) {
+      query.append('my_team', 'true');
     }
     if (params?.current_status && params.current_status !== 'ALL') {
       query.append('current_status', params.current_status);
