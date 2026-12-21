@@ -99,7 +99,16 @@ export function TrialManagementWorkspace() {
   const [pageSize, setPageSize] = React.useState<number>(20);
 
   // Sorting State: Default to current date / newest first (Descending)
-  type TrialSortField = 'date' | 'lead' | 'branch' | 'booker' | 'status' | 'confirmation';
+  type TrialSortField =
+    | 'date'
+    | 'lead'
+    | 'branch'
+    | 'booker'
+    | 'attendance'
+    | 'status'
+    | 'package'
+    | 'payment'
+    | 'confirmation';
   type SortDirection = 'asc' | 'desc';
   const [sortField, setSortField] = React.useState<TrialSortField>('date');
   const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
@@ -292,10 +301,28 @@ export function TrialManagementWorkspace() {
           cmp = eA.localeCompare(eB);
           break;
         }
+        case 'attendance': {
+          const aA = (a.attendance_status || '').toLowerCase();
+          const aB = (b.attendance_status || '').toLowerCase();
+          cmp = aA.localeCompare(aB);
+          break;
+        }
         case 'status': {
-          const sA = (a.status || '').toLowerCase();
-          const sB = (b.status || '').toLowerCase();
+          const sA = (a.conversion_status || '').toLowerCase();
+          const sB = (b.conversion_status || '').toLowerCase();
           cmp = sA.localeCompare(sB);
+          break;
+        }
+        case 'package': {
+          const pA = (a.converted_package_display || '').toLowerCase();
+          const pB = (b.converted_package_display || '').toLowerCase();
+          cmp = pA.localeCompare(pB);
+          break;
+        }
+        case 'payment': {
+          const mA = (a.payment_mode || '').toLowerCase();
+          const mB = (b.payment_mode || '').toLowerCase();
+          cmp = mA.localeCompare(mB);
           break;
         }
         case 'confirmation': {
@@ -465,25 +492,30 @@ export function TrialManagementWorkspace() {
   });
 
   // Helpers for badges
-  const getStatusBadge = (status: string, isRescheduled?: boolean, isActiveTrial?: boolean) => {
-    if (status === 'CANCELLED' && isRescheduled) {
+  const getAttendanceBadge = (attendanceStatus?: string | null, isRescheduled?: boolean) => {
+    if (attendanceStatus === 'CANCELLED' && isRescheduled) {
       return <Badge variant="outline" className="border-muted-foreground/30 text-muted-foreground bg-muted/20">Cancelled / Replaced</Badge>;
     }
-    switch (status) {
-      case 'BOOKED':
-        return <Badge variant="outline" className="border-blue-500/30 text-blue-500 bg-blue-500/10">Booked</Badge>;
-      case 'CONFIRMED':
-        return <Badge variant="outline" className="border-emerald-500/30 text-emerald-500 bg-emerald-500/10">Confirmed</Badge>;
+    switch (attendanceStatus) {
       case 'ATTENDED':
         return <Badge variant="outline" className="border-primary/40 text-primary bg-primary/10">Attended</Badge>;
       case 'NO_SHOW':
         return <Badge variant="outline" className="border-destructive/40 text-destructive bg-destructive/10">No Show</Badge>;
-      case 'RESCHEDULED':
-        return <Badge variant="outline" className="border-amber-500/30 text-amber-500 bg-amber-500/10">Rescheduled</Badge>;
       case 'CANCELLED':
         return <Badge variant="outline" className="border-muted-foreground/30 text-muted-foreground bg-muted/20">Cancelled</Badge>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <span className="text-muted-foreground">—</span>;
+    }
+  };
+
+  const getConversionStatusBadge = (conversionStatus?: string | null) => {
+    switch (conversionStatus) {
+      case 'CONVERTED':
+        return <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10">Converted</Badge>;
+      case 'DROPPED':
+        return <Badge variant="outline" className="border-destructive/30 text-destructive bg-destructive/10">Dropped</Badge>;
+      default:
+        return null;
     }
   };
 
@@ -811,11 +843,29 @@ export function TrialManagementWorkspace() {
                     <th
                       onClick={() => handleSort('booker')}
                       className="px-4 py-3 cursor-pointer select-none hover:text-foreground transition-colors group/col"
-                      title="Click to sort by Booked By"
+                      title="Click to sort by Booking Through"
                     >
                       <div className="flex items-center gap-1.5">
-                        <span>Booked By</span>
+                        <span>Booking Through</span>
                         {sortField === 'booker' ? (
+                          sortDirection === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-primary shrink-0" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="w-3.5 h-3.5 opacity-30 group-hover/col:opacity-80 transition-opacity shrink-0" />
+                        )}
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleSort('attendance')}
+                      className="px-4 py-3 cursor-pointer select-none hover:text-foreground transition-colors group/col"
+                      title="Click to sort by Attendance"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>Attendance</span>
+                        {sortField === 'attendance' ? (
                           sortDirection === 'asc' ? (
                             <ArrowUp className="w-3.5 h-3.5 text-primary shrink-0" />
                           ) : (
@@ -829,11 +879,47 @@ export function TrialManagementWorkspace() {
                     <th 
                       onClick={() => handleSort('status')}
                       className="px-4 py-3 cursor-pointer select-none hover:text-foreground transition-colors group/col"
-                      title="Click to sort by Status"
+                      title="Click to sort by Conversion Status"
                     >
                       <div className="flex items-center gap-1.5">
                         <span>Status</span>
                         {sortField === 'status' ? (
+                          sortDirection === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-primary shrink-0" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="w-3.5 h-3.5 opacity-30 group-hover/col:opacity-80 transition-opacity shrink-0" />
+                        )}
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleSort('package')}
+                      className="px-4 py-3 cursor-pointer select-none hover:text-foreground transition-colors group/col"
+                      title="Click to sort by Package & Amount"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>Package &amp; Amount</span>
+                        {sortField === 'package' ? (
+                          sortDirection === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-primary shrink-0" />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="w-3.5 h-3.5 opacity-30 group-hover/col:opacity-80 transition-opacity shrink-0" />
+                        )}
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleSort('payment')}
+                      className="px-4 py-3 cursor-pointer select-none hover:text-foreground transition-colors group/col"
+                      title="Click to sort by Mode of Payment"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>Mode of Payment</span>
+                        {sortField === 'payment' ? (
                           sortDirection === 'asc' ? (
                             <ArrowUp className="w-3.5 h-3.5 text-primary shrink-0" />
                           ) : (
@@ -944,12 +1030,37 @@ export function TrialManagementWorkspace() {
                           </div>
                         </td>
 
-                        {/* Booked By */}
+                        {/* Booking Through */}
                         <TrialBookerCell trial={trial} />
 
-                        {/* Lifecycle Status */}
+                        {/* Attendance */}
                         <td className="px-4 py-3">
-                          {getStatusBadge(trial.status, trial.is_rescheduled, trial.is_active_trial)}
+                          {getAttendanceBadge(trial.attendance_status, trial.is_rescheduled)}
+                        </td>
+
+                        {/* Conversion Status (Converted / Dropped / Blank for upcoming) */}
+                        <td className="px-4 py-3">
+                          {getConversionStatusBadge(trial.conversion_status)}
+                        </td>
+
+                        {/* Package & Amount */}
+                        <td className="px-4 py-3">
+                          {trial.converted_package_display ? (
+                            <span className="font-medium text-foreground">{trial.converted_package_display}</span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </td>
+
+                        {/* Mode of Payment */}
+                        <td className="px-4 py-3">
+                          {trial.payment_mode ? (
+                            <Badge variant="outline" className="text-[11px] font-medium">
+                              {trial.payment_mode}
+                            </Badge>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
                         </td>
 
                         {/* Confirmation */}
@@ -1127,7 +1238,7 @@ export function TrialManagementWorkspace() {
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      {getStatusBadge(trial.status, trial.is_rescheduled, trial.is_active_trial)}
+                      {getConversionStatusBadge(trial.conversion_status) || getAttendanceBadge(trial.attendance_status, trial.is_rescheduled)}
                     </div>
                   </div>
 
@@ -1149,6 +1260,22 @@ export function TrialManagementWorkspace() {
                       </div>
                     )}
                     <TrialBookerCell trial={trial} compact />
+                    {trial.attendance_status && (
+                      <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
+                        <span>Attendance:</span>
+                        {getAttendanceBadge(trial.attendance_status, trial.is_rescheduled)}
+                      </div>
+                    )}
+                    {trial.converted_package_display && (
+                      <div className="text-[11px] text-foreground flex items-center justify-between pt-0.5">
+                        <span className="font-medium">{trial.converted_package_display}</span>
+                        {trial.payment_mode && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                            {trial.payment_mode}
+                          </Badge>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-1">
