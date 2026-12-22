@@ -196,7 +196,11 @@ class QRRSBlock {
   static getRSBlocks(typeNumber: number, errorCorrectLevel: number): QRRSBlock[] {
     const typeGroup = RS_BLOCK_TABLE[typeNumber - 1];
     if (!typeGroup) throw new Error(`Bad RS block @ type=${typeNumber}`);
-    const rsBlock = typeGroup[errorCorrectLevel];
+    // QRErrorCorrectLevel uses 2-bit format-info codes (L:1, M:0, Q:3, H:2),
+    // while RS_BLOCK_TABLE rows are ordered [L, M, Q, H] (0, 1, 2, 3).
+    const tableIndexMap: Record<number, number> = { 1: 0, 0: 1, 3: 2, 2: 3 };
+    const tableIndex = tableIndexMap[errorCorrectLevel];
+    const rsBlock = tableIndex !== undefined ? typeGroup[tableIndex] : undefined;
     if (!rsBlock) throw new Error(`Bad RS block @ level=${errorCorrectLevel}`);
     const list: QRRSBlock[] = [];
     for (let i = 0; i < rsBlock.length; i += 3) {
@@ -492,6 +496,9 @@ export class QRCodeModel {
       if (b) totalDataCount += b.dataCount;
     }
 
+    if (buffer.length > totalDataCount * 8) {
+      throw new Error(`Code length overflow (${buffer.length} > ${totalDataCount * 8})`);
+    }
     if (buffer.length + 4 <= totalDataCount * 8) buffer.put(0, 4);
     while (buffer.length % 8 !== 0) buffer.putBit(false);
 
