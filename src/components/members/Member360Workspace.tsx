@@ -1733,6 +1733,7 @@ export const Member360Workspace: React.FC<Member360WorkspaceProps> = ({ memberId
           isOpen={true}
           onClose={() => setActiveModal(null)}
           member={modalMember}
+          activeContracts={targetContracts ?? activeContracts}
         />
       )}
 

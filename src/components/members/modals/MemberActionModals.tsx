@@ -2294,10 +2294,37 @@ export const TransferModal: React.FC<{
   onClose: () => void;
   member: Member;
   branches?: Array<{ id: string; name: string }>;
-}> = ({ isOpen, onClose, member, branches = [] }) => {
+  activeContracts?: any[];
+}> = ({ isOpen, onClose, member, branches = [], activeContracts = [] }) => {
   const queryClient = useQueryClient();
   const [branchId, setBranchId] = useState('');
   const [reason, setReason] = useState('Member relocation request');
+
+  // A member can hold more than one active membership (e.g. two packs at different
+  // branches). Staff pick which one to move; the picker only appears when there's >1.
+  const contracts = useMemo(() => {
+    if (activeContracts && activeContracts.length > 0) {
+      return activeContracts.map((c: any) => ({ ...c, membership_id: c.membership_id || c.id }));
+    }
+    return [{
+      membership_id: member?.id,
+      package_name: member?.package_name,
+      home_branch: member?.home_branch,
+      home_branch_id: member?.home_branch_id,
+      status: member?.status,
+      end_date: (member as any)?.expiry_date,
+    }];
+  }, [activeContracts, member]);
+
+  const [selectedContractId, setSelectedContractId] = useState<string>(() => contracts[0]?.membership_id || member?.id || '');
+
+  const selectedContract = useMemo(
+    () => contracts.find((c: any) => (c.membership_id || c.id) === selectedContractId) || contracts[0],
+    [contracts, selectedContractId],
+  );
+
+  const currentHomeBranch = selectedContract?.home_branch || member?.home_branch || 'Main Branch';
+  const currentHomeBranchId = selectedContract?.home_branch_id || member?.home_branch_id;
 
   const { data: fetchedBranches = [] } = useQuery({
     queryKey: ['tenant-branches'],
@@ -2311,7 +2338,11 @@ export const TransferModal: React.FC<{
   }, [branches, fetchedBranches]);
 
   const mutation = useMutation({
-    mutationFn: () => membersApi.transferBranch(member?.id, { branch_id: branchId, reason }),
+    mutationFn: () => membersApi.transferBranch(member?.id, {
+      branch_id: branchId,
+      reason,
+      membership_id: selectedContract?.membership_id || member?.id,
+    }),
     onSuccess: (res) => {
       toast.success(res.message || 'Branch transferred successfully');
       queryClient.invalidateQueries({ queryKey: ['member', member?.id] });
@@ -2333,11 +2364,31 @@ export const TransferModal: React.FC<{
             Transfer Home Branch
           </DialogTitle>
           <DialogDescription>
-            Current Home Branch: <span className="font-medium text-foreground">{member?.home_branch || 'Main Branch'}</span>
+            Current Home Branch: <span className="font-medium text-foreground">{currentHomeBranch}</span>
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-3">
+          {contracts.length > 1 && (
+            <div className="space-y-2">
+              <Label>Membership to transfer</Label>
+              <select
+                value={selectedContractId}
+                onChange={(e) => setSelectedContractId(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-md border border-input bg-background"
+              >
+                {contracts.map((c: any) => (
+                  <option key={c.membership_id} value={c.membership_id}>
+                    {(c.display_package_name || c.package_name || 'Membership')}
+                    {c.home_branch ? ` — ${c.home_branch}` : ''}
+                    {c.end_date ? ` (till ${c.end_date})` : ''}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">This member has multiple active memberships. Choose which one to move.</p>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label>Target Home Branch</Label>
             <select
@@ -2347,7 +2398,7 @@ export const TransferModal: React.FC<{
             >
               <option value="">Select a branch...</option>
               {availableBranches
-                .filter((b: any) => b.id !== member?.home_branch_id && b.name !== member?.home_branch)
+                .filter((b: any) => b.id !== currentHomeBranchId && b.name !== currentHomeBranch)
                 .map((b: any) => (
                   <option key={b.id} value={b.id}>
                     {b.name}

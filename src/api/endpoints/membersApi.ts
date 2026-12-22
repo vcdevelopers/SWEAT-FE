@@ -226,7 +226,7 @@ export const membersApi = {
     return res.data;
   },
 
-  async transferBranch(id: string, data: { branch_id: string; reason?: string }): Promise<{ success: boolean; message: string; member: Member }> {
+  async transferBranch(id: string, data: { branch_id: string; reason?: string; membership_id?: string }): Promise<{ success: boolean; message: string; member: Member }> {
     const res = await api.post<any>(`/tenant/members/${id}/transfer/`, data);
     return res.data;
   },
