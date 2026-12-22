@@ -2398,6 +2398,7 @@ export const TransferModal: React.FC<{
             >
               <option value="">Select a branch...</option>
               {availableBranches
+                .filter((b: any) => b.is_active !== false && (!b.status || b.status === 'ACTIVE'))
                 .filter((b: any) => b.id !== currentHomeBranchId && b.name !== currentHomeBranch)
                 .map((b: any) => (
                   <option key={b.id} value={b.id}>
