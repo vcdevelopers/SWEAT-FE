@@ -208,7 +208,7 @@ export const AssignTrainerModal: React.FC<AssignTrainerModalProps> = ({
               <div>
                 <span className="text-[10px] uppercase font-bold text-muted-foreground block">Class</span>
                 <span className="font-semibold text-foreground truncate block">
-                  {currentOcc.template_name || currentOcc.class_name || 'Class Session'}
+                  {currentOcc.class_name || currentOcc.template_name || 'Class Session'}
                 </span>
               </div>
               <div>

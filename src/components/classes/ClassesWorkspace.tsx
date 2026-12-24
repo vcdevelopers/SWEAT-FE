@@ -525,7 +525,7 @@ export const ClassesWorkspace: React.FC = () => {
     const msg =
       booked > 0
         ? `Warning: This class slot has ${booked} active booking(s). Deleting it will permanently remove the slot and cancel bookings. Proceed?`
-        : `Are you sure you want to permanently delete this slot (${occ.class_template_name || "Class"} on ${occ.occurrence_date} at ${occ.start_time})?`;
+        : `Are you sure you want to permanently delete this slot (${occ.class_name || occ.class_template_name || "Class"} on ${occ.occurrence_date} at ${occ.start_time})?`;
     if (!window.confirm(msg)) return;
     try {
       setDeletingOccId(occ.id);
@@ -543,7 +543,7 @@ export const ClassesWorkspace: React.FC = () => {
 
   const handleRestoreOccurrenceSlot = async (occ: ClassOccurrence) => {
     if (!occ?.id) return;
-    const msg = `Reactivate this class session (${occ.template_name || occ.class_name || "Class"} on ${occ.occurrence_date})? It will be reopened for member bookings.`;
+    const msg = `Reactivate this class session (${occ.class_name || occ.template_name || "Class"} on ${occ.occurrence_date})? It will be reopened for member bookings.`;
     if (!window.confirm(msg)) return;
     try {
       setRestoringOccId(occ.id);
@@ -4697,7 +4697,7 @@ export const ClassesWorkspace: React.FC = () => {
                             <td className="py-3 px-4 min-w-[150px] sticky left-20 z-10 bg-card group-hover:bg-muted/90 transition-colors">
                               <div className="font-bold text-foreground text-xs flex items-center gap-1.5">
                                 <span>
-                                  {occ.template_name || occ.class_name || "Class Session"}
+                                  {occ.class_name || occ.template_name || "Class Session"}
                                 </span>
                               </div>
                               <div className="flex items-center gap-1.5 mt-1">

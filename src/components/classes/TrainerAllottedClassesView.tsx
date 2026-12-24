@@ -467,7 +467,7 @@ export const TrainerAllottedClassesView: React.FC<TrainerAllottedClassesViewProp
                   return (
                     <tr key={occ.id} className="hover:bg-muted/30 transition-colors">
                       <td className="py-3 px-4">
-                        <div className="font-bold text-foreground text-xs">{occ.template_name || occ.class_name || 'Class Session'}</div>
+                        <div className="font-bold text-foreground text-xs">{occ.class_name || occ.template_name || 'Class Session'}</div>
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0 mt-0.5 font-medium bg-primary/5 text-primary border-primary/20">
                           {occ.delivery_mode || 'OFFLINE'}
                         </Badge>
@@ -607,7 +607,7 @@ export const TrainerAllottedClassesView: React.FC<TrainerAllottedClassesViewProp
                         </div>
                       )}
                       <h4 className="font-bold text-base text-foreground flex items-center gap-1.5">
-                        <span>{occ.template_name || occ.class_name || 'Class Session'}</span>
+                        <span>{occ.class_name || occ.template_name || 'Class Session'}</span>
                       </h4>
                       <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                         <MapPin className="size-3 text-muted-foreground shrink-0" />
@@ -810,7 +810,7 @@ export const TrainerAllottedClassesView: React.FC<TrainerAllottedClassesViewProp
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-foreground">
-                    {videoData?.class_name || videoModalOccurrence.template_name || videoModalOccurrence.class_name || 'Class Workout Video'}
+                    {videoData?.class_name || videoModalOccurrence.class_name || videoModalOccurrence.template_name || 'Class Workout Video'}
                   </h3>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                     <span>{videoModalOccurrence.occurrence_date}</span>
