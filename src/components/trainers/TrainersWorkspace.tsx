@@ -162,6 +162,8 @@ export function TrainersWorkspace() {
 
   // Edit Trainer Modal State
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
+  const [editFirstName, setEditFirstName] = React.useState('');
+  const [editLastName, setEditLastName] = React.useState('');
   const [editStatus, setEditStatus] = React.useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [editExperienceYears, setEditExperienceYears] = React.useState('3');
   const [editBio, setEditBio] = React.useState('');
@@ -311,6 +313,8 @@ export function TrainersWorkspace() {
   const handleOpenEdit = (trainer: TrainerProfile) => {
     if (!requireTrainerPermission('edit trainers', canEditTrainers)) return;
     setSelectedTrainer(trainer);
+    setEditFirstName(trainer.first_name || '');
+    setEditLastName(trainer.last_name || '');
     setEditStatus((trainer.trainer_status as 'ACTIVE' | 'INACTIVE') || 'ACTIVE');
     setEditExperienceYears(String(trainer.experience_years ?? '0'));
     setEditBio(trainer.bio || '');
@@ -328,6 +332,8 @@ export function TrainersWorkspace() {
     setEditLoading(true);
     try {
       await workforceApi.updateTrainer(selectedTrainer.id, {
+        first_name: editFirstName.trim(),
+        last_name: editLastName.trim(),
         trainer_status: editStatus,
         experience_years: editExperienceYears ? parseFloat(editExperienceYears) : undefined,
         bio: editBio.trim(),
@@ -1662,6 +1668,28 @@ export function TrainersWorkspace() {
           </DialogHeader>
 
           <form onSubmit={handleUpdateTrainer} className="space-y-4 py-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">First Name</Label>
+                <Input
+                  value={editFirstName}
+                  onChange={(e) => setEditFirstName(e.target.value)}
+                  autoComplete="given-name"
+                  required
+                  className="h-9 text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Last Name</Label>
+                <Input
+                  value={editLastName}
+                  onChange={(e) => setEditLastName(e.target.value)}
+                  autoComplete="family-name"
+                  required
+                  className="h-9 text-xs"
+                />
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Trainer Status</Label>

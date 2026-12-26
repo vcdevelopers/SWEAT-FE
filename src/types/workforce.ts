@@ -32,6 +32,8 @@ export interface TrainerProfile {
   employee_profile: string;
   trainer_code: string;
   trainer_name?: string;
+  first_name?: string;
+  last_name?: string;
   employee_code?: string;
   email?: string;
   bio?: string;
