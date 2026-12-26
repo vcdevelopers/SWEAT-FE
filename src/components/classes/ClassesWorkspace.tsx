@@ -4783,7 +4783,7 @@ export const ClassesWorkspace: React.FC = () => {
                                           variant="outline"
                                           className="text-[9px] px-1 py-0 text-muted-foreground"
                                         >
-                                          {t.trainer_role || "Lead"}
+                                          {t.role_label || t.trainer_role || "Trainer"}
                                         </Badge>
                                       </div>
                                     );
@@ -5130,7 +5130,7 @@ export const ClassesWorkspace: React.FC = () => {
                                 ? allTrainers
                                     .map(
                                       (t: any) =>
-                                        `${t.trainer_name || "Trainer"} (${t.trainer_role || "Lead"})`,
+                                        `${t.trainer_name || "Trainer"} (${t.role_label || t.trainer_role || "Trainer"})`,
                                     )
                                     .join(", ")
                                 : "Unassigned"}
