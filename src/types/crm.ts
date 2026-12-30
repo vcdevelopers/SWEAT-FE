@@ -622,6 +622,7 @@ export interface TrialBooking {
   converted_amount_paid?: string | null;
   converted_package_display?: string | null;
   payment_mode?: string | null;
+  payment_date?: string | null;
   assigned_trainer_profile?: string | null;
   trainer_name?: string | null;
   trainer?: string | null;
