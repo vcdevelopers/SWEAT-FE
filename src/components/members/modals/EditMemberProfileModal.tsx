@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { User, Phone, Mail, MapPin, Calendar, Heart, Loader2 } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Calendar, Heart, Loader2, FileText } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -50,6 +50,27 @@ export const EditMemberProfileModal: React.FC<EditMemberProfileModalProps> = ({
   const [emergencyContact, setEmergencyContact] = useState('');
   const [branchId, setBranchId] = useState('');
 
+  // GST billing details (for GST tax invoices)
+  const [gstin, setGstin] = useState('');
+  const [billingName, setBillingName] = useState('');
+  const [pan, setPan] = useState('');
+
+  // Fetch existing billing details when the modal opens
+  const { data: billing } = useQuery({
+    queryKey: ['member-billing', memberId],
+    queryFn: () => membersApi.getBilling(memberId),
+    enabled: isOpen && !!memberId,
+    staleTime: 30_000,
+  });
+
+  useEffect(() => {
+    if (isOpen) {
+      setGstin(billing?.gstin || '');
+      setBillingName(billing?.billing_name || '');
+      setPan(billing?.pan || '');
+    }
+  }, [isOpen, billing]);
+
   // Fetch branches for preferred location select
   const { data: branches = [] } = useQuery({
     queryKey: ['locations-branches'],
@@ -91,13 +112,22 @@ export const EditMemberProfileModal: React.FC<EditMemberProfileModalProps> = ({
       if (branchId) {
         payload['locationId'] = branchId;
       }
-      return membersApi.updateMember(memberId, payload);
+      return membersApi.updateMember(memberId, payload).then(async (res) => {
+        // Persist GST billing details (separate endpoint); blanks clear the stored value
+        await membersApi.updateBilling(memberId, {
+          gstin: gstin.trim().toUpperCase(),
+          billing_name: billingName.trim(),
+          pan: pan.trim().toUpperCase(),
+        });
+        return res;
+      });
     },
     onSuccess: () => {
       toast.success('Member profile updated successfully');
       queryClient.invalidateQueries({ queryKey: ['member', memberId] });
       queryClient.invalidateQueries({ queryKey: ['member-360', memberId] });
       queryClient.invalidateQueries({ queryKey: ['members'] });
+      queryClient.invalidateQueries({ queryKey: ['member-billing', memberId] });
       onClose();
     },
     onError: (err: any) => {
@@ -239,6 +269,48 @@ export const EditMemberProfileModal: React.FC<EditMemberProfileModalProps> = ({
                 placeholder="Name & Contact phone"
                 className="text-sm"
               />
+            </div>
+          </div>
+
+          {/* GST Billing Details (optional — printed on GST tax invoices) */}
+          <div className="space-y-3 rounded-md border border-input bg-muted/30 p-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <FileText className="w-3.5 h-3.5 text-primary" />
+              GST Billing Details
+              <span className="font-normal text-muted-foreground">(optional — shown on tax invoices)</span>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-foreground">GSTIN</Label>
+              <Input
+                value={gstin}
+                onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                placeholder="e.g. 27AAKCB0822E1Z1"
+                maxLength={15}
+                className="text-sm font-mono uppercase"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-foreground">Billing Name</Label>
+                <Input
+                  value={billingName}
+                  onChange={(e) => setBillingName(e.target.value)}
+                  placeholder="Registered company / name"
+                  className="text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-foreground">PAN</Label>
+                <Input
+                  value={pan}
+                  onChange={(e) => setPan(e.target.value.toUpperCase())}
+                  placeholder="e.g. AAKCB0822E"
+                  maxLength={10}
+                  className="text-sm font-mono uppercase"
+                />
+              </div>
             </div>
           </div>
 

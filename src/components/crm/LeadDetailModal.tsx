@@ -1830,7 +1830,11 @@ export function LeadDetailModal({
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs font-medium">GST Number</Label>
-                      <Input value={gstNumber} onChange={(e) => setGstNumber(e.target.value.toUpperCase())} />
+                      <Input value={gstNumber} onChange={(e) => setGstNumber(e.target.value.toUpperCase())} maxLength={15} className="font-mono uppercase" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs font-medium">PAN</Label>
+                      <Input value={panNumber} onChange={(e) => setPanNumber(e.target.value.toUpperCase())} maxLength={10} className="font-mono uppercase" />
                     </div>
                   </div>
 
