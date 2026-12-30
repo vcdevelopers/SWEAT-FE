@@ -155,9 +155,8 @@ export const wellnessApi = {
       const formData = new FormData();
       formData.append('image', data.image);
       if (data.mock) formData.append('mock', 'true');
-      return api.post<FoodImageAnalysisResult>('/mobile/wellness/foods/analyze-image/', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      // No Content-Type here — the browser sets multipart/form-data with the required boundary.
+      return api.post<FoodImageAnalysisResult>('/mobile/wellness/foods/analyze-image/', formData);
     }
 
     return api.post<FoodImageAnalysisResult>('/mobile/wellness/foods/analyze-image/', {
