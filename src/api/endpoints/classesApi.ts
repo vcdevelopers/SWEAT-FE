@@ -406,11 +406,10 @@ export const classesApi = {
   },
 
   async simulateWorkoutVideos(data: FormData | { rows: any[]; target_month?: string }): Promise<any> {
-    const isFormData = data instanceof FormData;
+    // Do NOT set Content-Type for FormData — the browser must add the multipart boundary itself.
     const res = await api.post<any>(
       '/tenant/excel-imports/simulate-workout-videos/',
       data,
-      isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
     );
     return res.data;
   },
@@ -429,9 +428,7 @@ export const classesApi = {
   }> {
     const fd = new FormData();
     fd.append('file', file);
-    const res = await api.post<any>('/tenant/class-schedule-bulk-import/preview/', fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const res = await api.post<any>('/tenant/class-schedule-bulk-import/preview/', fd);
     return res.data as any;
   },
 
@@ -444,9 +441,7 @@ export const classesApi = {
   }> {
     const fd = new FormData();
     fd.append('file', file);
-    const res = await api.post<any>('/tenant/class-schedule-bulk-import/commit/', fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const res = await api.post<any>('/tenant/class-schedule-bulk-import/commit/', fd);
     return res.data as any;
   },
 
@@ -472,9 +467,7 @@ export const classesApi = {
   }> {
     const fd = new FormData();
     fd.append('file', file);
-    const res = await api.post<any>('/tenant/class-video-bulk-import/preview/', fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const res = await api.post<any>('/tenant/class-video-bulk-import/preview/', fd);
     return res.data as any;
   },
 
@@ -484,9 +477,7 @@ export const classesApi = {
   }> {
     const fd = new FormData();
     fd.append('file', file);
-    const res = await api.post<any>('/tenant/class-video-bulk-import/commit/', fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const res = await api.post<any>('/tenant/class-video-bulk-import/commit/', fd);
     return res.data as any;
   },
 
