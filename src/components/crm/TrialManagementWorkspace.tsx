@@ -1055,9 +1055,16 @@ export function TrialManagementWorkspace() {
                         {/* Mode of Payment */}
                         <td className="px-4 py-3">
                           {trial.payment_mode ? (
-                            <Badge variant="outline" className="text-[11px] font-medium">
-                              {trial.payment_mode}
-                            </Badge>
+                            <div className="space-y-0.5">
+                              <Badge variant="outline" className="text-[11px] font-medium">
+                                {trial.payment_mode}
+                              </Badge>
+                              {trial.payment_date && (
+                                <div className="text-[10px] text-muted-foreground">
+                                  {new Date(trial.payment_date).toLocaleDateString()}
+                                </div>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-muted-foreground">—</span>
                           )}
@@ -1267,12 +1274,19 @@ export function TrialManagementWorkspace() {
                       </div>
                     )}
                     {trial.converted_package_display && (
-                      <div className="text-[11px] text-foreground flex items-center justify-between pt-0.5">
+                      <div className="text-[11px] text-foreground flex items-center justify-between pt-0.5 gap-2">
                         <span className="font-medium">{trial.converted_package_display}</span>
                         {trial.payment_mode && (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                            {trial.payment_mode}
-                          </Badge>
+                          <div className="flex flex-col items-end gap-0.5">
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                              {trial.payment_mode}
+                            </Badge>
+                            {trial.payment_date && (
+                              <span className="text-[10px] text-muted-foreground">
+                                {new Date(trial.payment_date).toLocaleDateString()}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}
