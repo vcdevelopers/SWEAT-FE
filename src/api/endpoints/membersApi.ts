@@ -107,6 +107,31 @@ export const membersApi = {
     return res.data;
   },
 
+  /**
+   * Get a member's GST billing details (GSTIN / billing name / PAN).
+   * Stored on UserProfile.address_json['billing']; the GST tax invoice reads it automatically.
+   */
+  async getBilling(id: string): Promise<{ gstin: string; billing_name: string; pan: string }> {
+    const res = await api.get<{ gstin: string; billing_name: string; pan: string }>(
+      `/tenant/members/${id}/billing/`,
+    );
+    return res.data;
+  },
+
+  /**
+   * Set a member's GST billing details. Blank values clear the stored field.
+   */
+  async updateBilling(
+    id: string,
+    data: { gstin?: string; billing_name?: string; pan?: string },
+  ): Promise<{ gstin: string; billing_name: string; pan: string }> {
+    const res = await api.patch<{ gstin: string; billing_name: string; pan: string }>(
+      `/tenant/members/${id}/billing/`,
+      data,
+    );
+    return res.data;
+  },
+
   // --------------------------------------------------------------------------
   // LIFECYCLE ACTION ENDPOINTS
   // --------------------------------------------------------------------------
