@@ -15,7 +15,6 @@ import { useNavigate } from '@tanstack/react-router';
 import { useApp } from '@/contexts/app-context';
 import {
   Calendar,
-  Search,
   RefreshCw,
   ArrowRight,
   AlertTriangle,
@@ -23,7 +22,6 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
-  Filter,
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
@@ -40,20 +38,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { RenewModal } from './modals/MemberActionModals';
 import { useGlobalSearchSync } from '@/hooks/useGlobalSearchSync';
 import { usePermissions } from '@/lib/permissions';
 import { formatDisplayPhone } from '@/lib/phonePrivacy';
-
-type RenewalTab = 'expiring_soon' | 'expired' | 'all';
-type PlanTypeFilter = 'memberships_only' | 'all' | 'trial_only';
+import { useRenewalFilterOptions } from '@/hooks/useRenewalFilterOptions';
+import {
+  RenewalsFilterBar,
+  type RenewalTab,
+  type PlanTypeFilter,
+} from './renewals/RenewalsFilterBar';
 
 export const RenewalsWorkspace: React.FC = () => {
   const navigate = useNavigate();
@@ -63,6 +57,9 @@ export const RenewalsWorkspace: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<RenewalTab>('expiring_soon');
   const [planType, setPlanType] = useState<PlanTypeFilter>('memberships_only');
+  const [selectedBranch, setSelectedBranch] = useState<string>('all');
+  const [selectedProgram, setSelectedProgram] = useState<string>('all');
+  const [selectedPackage, setSelectedPackage] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const { handleSearchChange } = useGlobalSearchSync(searchTerm, setSearchTerm);
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -168,7 +165,7 @@ export const RenewalsWorkspace: React.FC = () => {
     window.history.replaceState(null, '', nextUrl);
   }, [page]);
 
-  // Reset page when tab, plan type, or branch changes (skip initial mount to preserve URL page)
+  // Reset page when tab, plan type, location, program, or package changes (skip initial mount to preserve URL page)
   const isFirstFilterMount = useRef(true);
   useEffect(() => {
     if (isFirstFilterMount.current) {
@@ -176,9 +173,19 @@ export const RenewalsWorkspace: React.FC = () => {
       return;
     }
     setPage(1);
-  }, [activeTab, planType, locationId]);
+  }, [activeTab, planType, locationId, selectedBranch, selectedProgram, selectedPackage]);
 
-  const branchId = locationId && locationId !== 'all' ? locationId : undefined;
+  const branchId =
+    selectedBranch !== 'all'
+      ? selectedBranch
+      : locationId && locationId !== 'all'
+        ? locationId
+        : undefined;
+
+  const { branches, programs, packages } = useRenewalFilterOptions({
+    effectiveBranchId: branchId,
+    selectedProgram,
+  });
 
   // Query backend members with quick_view for renewals
   const {
@@ -189,7 +196,16 @@ export const RenewalsWorkspace: React.FC = () => {
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ['member-renewals', activeTab, planType, debouncedSearch, branchId, page],
+    queryKey: [
+      'member-renewals',
+      activeTab,
+      planType,
+      debouncedSearch,
+      branchId,
+      selectedProgram,
+      selectedPackage,
+      page,
+    ],
     queryFn: () => {
       const params: import('@/api/endpoints/membersApi').MemberFilterParams = {
         plan_type: planType,
@@ -203,6 +219,8 @@ export const RenewalsWorkspace: React.FC = () => {
       }
       if (debouncedSearch) params.search = debouncedSearch;
       if (branchId) params.branch_id = branchId;
+      if (selectedProgram !== 'all') params.program_id = selectedProgram;
+      if (selectedPackage !== 'all') params.package_id = selectedPackage;
       return membersApi.getMembers(params);
     },
   });
@@ -278,143 +296,49 @@ export const RenewalsWorkspace: React.FC = () => {
 
       <div className="max-w-7xl mx-auto w-full px-4 md:px-8 py-6 space-y-6">
         {/* Tab Filters & Filter Toolbar */}
-        <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="flex items-center bg-muted/50 p-1 rounded-lg border border-border overflow-x-auto">
-              <button
-                onClick={() => setActiveTab('expiring_soon')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
-                  activeTab === 'expiring_soon'
-                    ? 'bg-background text-foreground shadow-sm font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Expiring Soon (30 Days)
-              </button>
-              <button
-                onClick={() => setActiveTab('expired')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
-                  activeTab === 'expired'
-                    ? 'bg-background text-foreground shadow-sm font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Already Expired
-              </button>
-              <button
-                onClick={() => setActiveTab('all')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
-                  activeTab === 'all'
-                    ? 'bg-background text-foreground shadow-sm font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                All Active Contracts
-              </button>
-            </div>
-
-            <Select
-              value={planType}
-              onValueChange={(value) => setPlanType(value as PlanTypeFilter)}
-            >
-              <SelectTrigger className="h-9 w-full sm:w-[220px] text-xs" aria-label="Filter by plan type">
-                <div className="flex items-center gap-1.5 truncate">
-                  <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  <SelectValue placeholder="Plan type" />
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="memberships_only" className="text-xs">
-                  Memberships Only (No Trials)
-                </SelectItem>
-                <SelectItem value="all" className="text-xs">
-                  All Plans (With Trials)
-                </SelectItem>
-                <SelectItem value="trial_only" className="text-xs">
-                  Trials Only
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchTerm}
-                onChange={handleSearchChange}
-                placeholder="Search by name, phone, email, or #..."
-                className="pl-9 h-9 text-xs w-full"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 bg-card border border-border rounded-lg px-2.5 h-9 shrink-0">
-              <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-              <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
-                Expiry:
-              </span>
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="bg-transparent text-xs text-foreground focus:outline-none w-[112px] cursor-pointer"
-                aria-label="Filter expiry from date"
-              />
-              <span className="text-muted-foreground/60 text-xs">→</span>
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="bg-transparent text-xs text-foreground focus:outline-none w-[112px] cursor-pointer"
-                aria-label="Filter expiry to date"
-              />
-              {(dateFrom || dateTo) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDateFrom('');
-                    setDateTo('');
-                  }}
-                  className="ml-0.5 p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                  title="Clear date filter"
-                  aria-label="Clear date filter"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <Button
-              type="button"
-              variant={expirySort ? 'secondary' : 'outline'}
-              size="sm"
-              onClick={() =>
-                setExpirySort((prev) =>
-                  prev === null ? 'asc' : prev === 'asc' ? 'desc' : null,
-                )
-              }
-              className="h-9 px-3 text-xs gap-1.5 shrink-0"
-              title="Sort by contract expiry date"
-            >
-              {expirySort === 'asc' ? (
-                <>
-                  <ArrowUp className="w-3.5 h-3.5 text-primary" />
-                  <span>Date: Ascending</span>
-                </>
-              ) : expirySort === 'desc' ? (
-                <>
-                  <ArrowDown className="w-3.5 h-3.5 text-primary" />
-                  <span>Date: Descending</span>
-                </>
-              ) : (
-                <>
-                  <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span>Sort Date</span>
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
+        <RenewalsFilterBar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          planType={planType}
+          onPlanTypeChange={setPlanType}
+          searchTerm={searchTerm}
+          onSearchChange={handleSearchChange}
+          selectedBranch={selectedBranch}
+          onBranchChange={(val) => {
+            setSelectedBranch(val);
+            setSelectedProgram('all');
+            setSelectedPackage('all');
+          }}
+          selectedProgram={selectedProgram}
+          onProgramChange={(val) => {
+            setSelectedProgram(val);
+            setSelectedPackage('all');
+          }}
+          selectedPackage={selectedPackage}
+          onPackageChange={setSelectedPackage}
+          branches={branches}
+          programs={programs}
+          packages={packages}
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          onDateFromChange={setDateFrom}
+          onDateToChange={setDateTo}
+          onClearDates={() => {
+            setDateFrom('');
+            setDateTo('');
+          }}
+          expirySort={expirySort}
+          onToggleExpirySort={() =>
+            setExpirySort((prev) =>
+              prev === null ? 'asc' : prev === 'asc' ? 'desc' : null,
+            )
+          }
+          onClearDropdownFilters={() => {
+            setSelectedBranch('all');
+            setSelectedProgram('all');
+            setSelectedPackage('all');
+          }}
+        />
 
         {/* Content Table */}
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
